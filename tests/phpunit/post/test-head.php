@@ -232,6 +232,12 @@ class HeadTest extends TestCase
     public function add_meta_tags_escapes_output_properly(): void
     {
         $maliciousTitle = '<script>alert("xss")</script>';
+
+        // Save the title as a user with unfiltered_html would. Since WordPress 7.2, kses
+        // removes a <script> element together with its text, so the title would otherwise
+        // be saved empty and leave nothing for add_meta_tags() to escape.
+        kses_remove_filters();
+
         wp_update_post([
             'ID' => $this->postId,
             'post_title' => $maliciousTitle,
