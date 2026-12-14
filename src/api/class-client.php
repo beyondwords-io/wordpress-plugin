@@ -611,10 +611,10 @@ class Client {
 	/**
 	 * Make the API call and return the raw WordPress HTTP response.
 	 *
-	 * @deprecated 7.2.0 Use request().
+	 * @deprecated 7.2.1 Use request().
 	 */
 	public static function call_api( string $method, string $url, string $body = '', int|false $post_id = false, array $headers = [], int $timeout = self::DEFAULT_REQUEST_TIMEOUT ): array|\WP_Error {
-		_deprecated_function( __METHOD__, '7.2.0', __CLASS__ . '::request()' );
+		_deprecated_function( __METHOD__, '7.2.1', __CLASS__ . '::request()' );
 
 		return self::send( $method, $url, $body, $post_id, $headers, $timeout );
 	}
