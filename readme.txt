@@ -114,9 +114,9 @@ Release date: TBC
 
 **Codebase Enhancements**
 
-* [#663](https://github.com/beyondwords-io/wordpress-plugin/pull/663) Fix a PHPUnit test that WordPress 7.2's new `wp_kses()` left with an empty post title.
 * [#645](https://github.com/beyondwords-io/wordpress-plugin/pull/645) Update `@wordpress/scripts` to 36.0.0 and `markdown-it` to 14.3.2.
 * [#656](https://github.com/beyondwords-io/wordpress-plugin/pull/656) Upgrade npm and composer dependencies.
+* [#663](https://github.com/beyondwords-io/wordpress-plugin/pull/663) Fix a PHPUnit test that WordPress 7.2's new `wp_kses()` left with an empty post title.
 
 = 7.2.0 =
 
