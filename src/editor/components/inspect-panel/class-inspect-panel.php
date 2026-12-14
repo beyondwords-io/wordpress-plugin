@@ -314,6 +314,7 @@ class InspectPanel {
 	 * Register REST API routes.
 	 *
 	 * @since 6.0.0 Make static.
+	 * @since 7.2.1 Require the ID of the post being edited, and check the user can edit it.
 	 **/
 	public static function rest_api_init_callback() {
 		register_rest_route(
@@ -322,9 +323,36 @@ class InspectPanel {
 			[ // phpcs:ignore Generic.Files.LineLength.TooLong
 			'methods'             => \WP_REST_Server::READABLE,
 			'callback'            => [ self::class, 'rest_api_response'],
-			'permission_callback' => fn() => current_user_can( 'edit_posts' ),
+			'permission_callback' => [ self::class, 'rest_api_permission' ],
+			'args'                => [
+				'postId' => [
+					'description' => __( 'ID of the post being edited.', 'speechkit' ),
+					'type'        => 'integer',
+					'required'    => true,
+					'minimum'     => 1,
+				],
+			],
 			]
 		);
+	}
+
+	/**
+	 * Allow the content lookup only for a user who can edit the post it is for.
+	 *
+	 * The route proxies the BeyondWords API with the site's API key, so a
+	 * site-wide capability such as edit_posts would let a contributor read
+	 * content for posts they cannot edit.
+	 *
+	 * @since 7.2.1
+	 *
+	 * @param \WP_REST_Request $request The REST request object.
+	 *
+	 * @return bool Whether the current user can edit the post.
+	 **/
+	public static function rest_api_permission( \WP_REST_Request $request ): bool {
+		$post_id = absint( $request['postId'] ?? 0 );
+
+		return $post_id > 0 && current_user_can( 'edit_post', $post_id );
 	}
 
 	/**

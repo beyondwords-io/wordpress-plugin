@@ -75,7 +75,9 @@ export function ContentId( { wrapper } ) {
 			const response = await fetch(
 				`${ restUrl }beyondwords/v1/projects/${ encodeURIComponent(
 					settingsProjectId
-				) }/content/${ encodeURIComponent( contentId ) }`,
+				) }/content/${ encodeURIComponent(
+					contentId
+				) }?postId=${ encodeURIComponent( postId ) }`,
 				{
 					credentials: 'same-origin',
 					headers: {

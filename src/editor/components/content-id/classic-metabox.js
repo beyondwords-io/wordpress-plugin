@@ -100,6 +100,17 @@
 	}
 
 	/**
+	 * The ID of the post being edited, which the content REST route needs to
+	 * check the user can edit it.
+	 *
+	 * @return {string} The post ID, or an empty string if the field is missing.
+	 */
+	function getPostId() {
+		const postIdInput = document.getElementById( 'post_ID' );
+		return postIdInput ? postIdInput.value : '';
+	}
+
+	/**
 	 * Resolve once the BeyondWords player SDK global is available.
 	 *
 	 * The SDK loads from a deferred <script>; by the time polling finishes it is
@@ -267,7 +278,9 @@
 						'beyondwords/v1/projects/' +
 						encodeURIComponent( projectId ) +
 						'/content/' +
-						encodeURIComponent( contentId ),
+						encodeURIComponent( contentId ) +
+						'?postId=' +
+						encodeURIComponent( getPostId() ),
 					{
 						credentials: 'same-origin',
 						headers: {
@@ -646,7 +659,9 @@
 				'beyondwords/v1/projects/' +
 				encodeURIComponent( projectId ) +
 				'/content/' +
-				encodeURIComponent( contentId ),
+				encodeURIComponent( contentId ) +
+				'?postId=' +
+				encodeURIComponent( postId ),
 			{
 				method: 'GET',
 				credentials: 'same-origin',

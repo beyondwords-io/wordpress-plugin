@@ -214,4 +214,70 @@ class InspectTest extends TestCase
 
         $this->assertTrue(is_wp_error(InspectPanel::rest_api_response($request)));
     }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_needs_edit_post_for_the_post()
+    {
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $postId        = self::factory()->post->create([
+            'post_author' => $authorId,
+            'post_status' => 'publish',
+        ]);
+
+        $request = new \WP_REST_Request('GET', '/beyondwords/v1/projects/123/content/abc');
+        $request->set_param('postId', $postId);
+
+        wp_set_current_user($authorId);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The author can edit their own post');
+
+        // A contributor has edit_posts, but cannot edit someone else's published post.
+        wp_set_current_user($contributorId);
+        $this->assertTrue(current_user_can('edit_posts'));
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'edit_posts alone is not enough');
+
+        wp_set_current_user($authorId);
+        $request->set_param('postId', 0);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'A missing post ID is refused');
+
+        wp_set_current_user(0);
+    }
+
+    /**
+     * @test
+     */
+    public function inspect_route_requires_a_post_id_the_user_can_edit()
+    {
+        global $wp_rest_server;
+        $server = $wp_rest_server = new \WP_REST_Server();
+
+        add_action('rest_api_init', [InspectPanel::class, 'rest_api_init_callback']);
+        do_action('rest_api_init');
+
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $postId        = self::factory()->post->create([
+            'post_author' => $authorId,
+            'post_status' => 'publish',
+        ]);
+
+        $path = '/beyondwords/v1/projects/123/content/abc';
+
+        wp_set_current_user($contributorId);
+
+        // No postId: the route's arguments reject it before any API call.
+        $response = $server->dispatch(new \WP_REST_Request('GET', $path));
+        $this->assertSame(400, $response->get_status());
+
+        // Someone else's post: the permission callback refuses it.
+        $request = new \WP_REST_Request('GET', $path);
+        $request->set_query_params(['postId' => $postId]);
+        $response = $server->dispatch($request);
+        $this->assertSame(403, $response->get_status());
+
+        remove_action('rest_api_init', [InspectPanel::class, 'rest_api_init_callback']);
+        wp_set_current_user(0);
+    }
 }

@@ -109,7 +109,7 @@ context( 'Classic Editor: Content ID', () => {
 
 			cy.intercept(
 				'GET',
-				'**/beyondwords/v1/projects/*/content/not-found-content-id',
+				'**/beyondwords/v1/projects/*/content/not-found-content-id*',
 				{
 					statusCode: 404,
 					body: { code: 404, message: 'Not Found' },

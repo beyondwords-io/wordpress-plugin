@@ -75,7 +75,9 @@ export function useBeyondWordsNamespace() {
  * @param {Object}      options              Options.
  * @param {HTMLElement} options.target       Player mount node.
  * @param {number}      options.projectId    BeyondWords project ID.
- * @param {number}      options.sourceId     Post ID (client-side integration).
+ * @param {number}      options.sourceId     Post ID (client-side integration),
+ *                                           also sent so the REST route can check
+ *                                           the user can edit the post.
  * @param {string}      options.contentId    BeyondWords content ID, if any.
  * @param {string}      options.previewToken Preview token, if any.
  *
@@ -157,7 +159,9 @@ export function useBeyondWordsPlayer( {
 			pollContentStatus( {
 				fetchStatus: async () => {
 					const data = await apiFetch( {
-						path: `/beyondwords/v1/projects/${ projectId }/content/${ contentId }`,
+						path: `/beyondwords/v1/projects/${ projectId }/content/${ contentId }?postId=${ encodeURIComponent(
+							sourceId
+						) }`,
 						signal: controller.signal,
 					} );
 					return { status: data?.status };
