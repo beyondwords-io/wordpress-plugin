@@ -80,6 +80,15 @@ describe( 'generationStatus', () => {
 		expect( generationStatus( queuedPost ) ).toBe( 'queued' );
 	} );
 
+	it( 'is queued while a running job has yet to write the preview token', () => {
+		expect(
+			generationStatus( {
+				...generatedPost,
+				[ GENERATION_PENDING_FIELD ]: true,
+			} )
+		).toBe( 'queued' );
+	} );
+
 	it( 'is error when the job ended with an error message', () => {
 		expect(
 			generationStatus( {

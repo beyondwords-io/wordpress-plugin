@@ -729,10 +729,8 @@ class Sync {
 	 * @since 7.3.0
 	 */
 	public static function run_queued_generation( int $post_id ): void {
-		// Re-stamp so the running window is timed from now, not from when it was queued.
-		if ( get_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, true ) ) {
-			update_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, (string) time() );
-		}
+		// Timed from now, and set for jobs queued before the flag existed.
+		update_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, (string) time() );
 
 		try {
 			self::generate_deferred_audio_for_post( $post_id );
@@ -750,17 +748,14 @@ class Sync {
 	 * @since 7.3.0
 	 */
 	public static function is_generation_pending( int $post_id ): bool {
-		$since = (int) get_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, true );
-
-		if ( ! $since ) {
-			return false;
-		}
-
+		// Checked first so a job queued before the flag existed still counts.
 		if ( wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] ) ) {
 			return true;
 		}
 
-		return time() - $since < self::GENERATION_RUNNING_TIMEOUT;
+		$since = (int) get_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, true );
+
+		return $since && time() - $since < self::GENERATION_RUNNING_TIMEOUT;
 	}
 
 	/**
@@ -920,6 +915,8 @@ class Sync {
 		}
 
 		if ( '1' === get_post_meta( $post_id, 'beyondwords_delete_content', true ) ) {
+			// Else a queued job, falling back to Preselect, recreates the audio.
+			self::unschedule_audio_generation( $post_id );
 			self::delete_audio_for_post( $post_id );
 			\BeyondWords\Post\Meta::remove_all_beyondwords_metadata( $post_id );
 			return false;

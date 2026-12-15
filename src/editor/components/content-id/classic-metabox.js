@@ -360,13 +360,13 @@
 					.then( function ( data ) {
 						meta = ( data && data.meta ) || {};
 
-						if ( meta.beyondwords_content_id ) {
-							return { status: 'found' };
-						}
-
-						// 'queued' is non-terminal, so polling continues.
+						// The job writes the content ID before the preview token, so wait for it to end.
 						if ( data && data.beyondwords_generation_pending ) {
 							return { status: 'queued' };
+						}
+
+						if ( meta.beyondwords_content_id ) {
+							return { status: 'found' };
 						}
 
 						// The job ended without writing an ID.

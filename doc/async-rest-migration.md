@@ -72,17 +72,24 @@ the job had run.
 
 `Sync::schedule_audio_generation()` stamps the protected post meta
 `_beyondwords_generation_pending` (`Sync::GENERATION_PENDING_META_KEY`) with the
-time. The cron handler, `Sync::run_queued_generation()`, re-stamps it when the
-job starts and clears it in a `finally` when the job ends: success, API failure,
-skip or ineligible post. It leaves the flag alone if a save during the run
-queued another job. Trashing or deleting the post clears it along with the
-event.
+time. The cron handler, `Sync::run_queued_generation()`, stamps it again when
+the job starts and clears it in a `finally` when the job ends: success, API
+failure, skip or ineligible post. It leaves the flag alone if a save during the
+run queued another job. Trashing or deleting the post, or saving it with Remove
+ticked, clears it along with the event; a queued job left behind by Remove would
+fall back to Preselect and recreate the audio.
 
 `Sync::is_generation_pending()` is true while the event is queued, and for
 `Sync::GENERATION_RUNNING_TIMEOUT` (5 minutes) after a job starts. The flag
 covers the running window, when cron has already dequeued the event so
 `wp_next_scheduled()` is false. The timeout stops a job killed mid-run (a fatal
-skips the `finally`) from leaving it set for good.
+skips the `finally`) from leaving it set for good. The queue is checked before
+the flag, and the handler stamps every job it starts, so a job queued before
+7.3.0 (with no flag) still counts.
+
+The job writes the content ID before the preview token, so both editors treat a
+post as queued while the flag is set, even once it has a content ID. Accepting
+the ID earlier could end the wait with no preview token.
 
 The editors read it from a read-only `beyondwords_generation_pending` REST field
 (`edit` context only) rather than registered meta: the block editor resends the

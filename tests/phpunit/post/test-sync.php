@@ -2610,6 +2610,57 @@ class SyncTest extends TestCase
      * @test
      * @group generationPending
      */
+    public function removing_audio_mid_queue_drops_the_queued_job()
+    {
+        $postId = $this->queueGeneration();
+
+        update_post_meta($postId, 'beyondwords_delete_content', '1');
+        Sync::on_add_or_update_post($postId);
+
+        $this->assertFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function a_job_queued_before_the_pending_flag_existed_counts_as_pending()
+    {
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        wp_schedule_single_event(time(), Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        // Cron dequeues the event before running it, so only the flag covers the run.
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+
+        $pendingWhileRunning = null;
+        $spy = function ($statuses) use ($postId, &$pendingWhileRunning) {
+            $pendingWhileRunning = Sync::is_generation_pending($postId);
+            return $statuses;
+        };
+        add_filter('beyondwords_settings_post_statuses', $spy);
+
+        Sync::run_queued_generation($postId);
+
+        remove_filter('beyondwords_settings_post_statuses', $spy);
+
+        $this->assertTrue($pendingWhileRunning);
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
     public function rest_exposes_generation_pending_in_the_edit_context_only()
     {
         global $wp_rest_server;

@@ -39,12 +39,13 @@ export const TIMEOUT_MS = 15 * 60 * 1000;
 export function generationStatus( post ) {
 	const meta = post?.meta ?? {};
 
-	if ( hasPlayerContent( meta ) ) {
-		return 'found';
-	}
-
+	// The job writes the content ID before the preview token, so wait for it to end.
 	if ( post?.[ GENERATION_PENDING_FIELD ] ) {
 		return 'queued';
+	}
+
+	if ( hasPlayerContent( meta ) ) {
+		return 'found';
 	}
 
 	return meta.beyondwords_error_message ? 'error' : 'skipped';
