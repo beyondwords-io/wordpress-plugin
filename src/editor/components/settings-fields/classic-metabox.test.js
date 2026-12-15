@@ -1,4 +1,9 @@
-/* global describe, it, expect, beforeEach, jest */
+// @vitest-environment jsdom
+
+/**
+ * External dependencies
+ */
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /*
  * The module is a bare IIFE, so each test rebuilds the markup PHP emits, re-runs
@@ -18,7 +23,7 @@ const renderSelect = ( id, values, selected ) =>
 		)
 		.join( '' ) }</select>`;
 
-const boot = ( {
+const boot = async ( {
 	source = 'post',
 	output = 'audio',
 	embedOptions = [ 'none', 'audio_post' ],
@@ -38,7 +43,7 @@ const boot = ( {
 		'<div id="beyondwords-metabox-settings--beyondwords-video-size"></div>',
 	].join( '' );
 
-	require( './classic-metabox' );
+	await import( './classic-metabox' );
 
 	return {
 		source: document.getElementById( 'beyondwords_source' ),
@@ -58,11 +63,11 @@ const optionValues = ( select ) =>
 
 describe( 'classic-metabox recomputeEmbed', () => {
 	beforeEach( () => {
-		jest.resetModules();
+		vi.resetModules();
 	} );
 
-	it( 'selects the first produced asset when the stored value is invalid', () => {
-		const { output, embed } = boot( { embed: 'audio_post' } );
+	it( 'selects the first produced asset when the stored value is invalid', async () => {
+		const { output, embed } = await boot( { embed: 'audio_post' } );
 
 		change( output, 'video' );
 
@@ -71,8 +76,8 @@ describe( 'classic-metabox recomputeEmbed', () => {
 		expect( embed.value ).toBe( 'video_post' );
 	} );
 
-	it( 'keeps a value the new Source × Output can still produce', () => {
-		const { source, embed } = boot( {
+	it( 'keeps a value the new Source × Output can still produce', async () => {
+		const { source, embed } = await boot( {
 			output: 'audio_and_video',
 			embedOptions: [ 'none', 'audio_post', 'video_post' ],
 			embed: 'video_post',
@@ -83,17 +88,17 @@ describe( 'classic-metabox recomputeEmbed', () => {
 		expect( embed.value ).toBe( 'video_post' );
 	} );
 
-	it( 'keeps an explicit None, which every Source × Output offers', () => {
-		const { output, embed } = boot( { embed: 'none' } );
+	it( 'keeps an explicit None, which every Source × Output offers', async () => {
+		const { output, embed } = await boot( { embed: 'none' } );
 
 		change( output, 'video' );
 
 		expect( embed.value ).toBe( 'none' );
 	} );
 
-	it( 'falls back to None when no asset can be produced', () => {
+	it( 'falls back to None when no asset can be produced', async () => {
 		// Defensive: the rendered list always has an asset, but must not break if not.
-		const { output, embed } = boot( {
+		const { output, embed } = await boot( {
 			embedOptions: [ 'none' ],
 			embed: 'none',
 		} );
@@ -106,11 +111,11 @@ describe( 'classic-metabox recomputeEmbed', () => {
 
 describe( 'classic-metabox embed touched flag', () => {
 	beforeEach( () => {
-		jest.resetModules();
+		vi.resetModules();
 	} );
 
-	it( 'is set when the user picks an Embed', () => {
-		const { embed, touched } = boot();
+	it( 'is set when the user picks an Embed', async () => {
+		const { embed, touched } = await boot();
 
 		expect( touched.value ).toBe( '' );
 
@@ -119,8 +124,10 @@ describe( 'classic-metabox embed touched flag', () => {
 		expect( touched.value ).toBe( '1' );
 	} );
 
-	it( 'stays empty when an Output change rebuilds the Embed', () => {
-		const { output, embed, touched } = boot( { embed: 'audio_post' } );
+	it( 'stays empty when an Output change rebuilds the Embed', async () => {
+		const { output, embed, touched } = await boot( {
+			embed: 'audio_post',
+		} );
 
 		change( output, 'video' );
 
@@ -129,8 +136,8 @@ describe( 'classic-metabox embed touched flag', () => {
 		expect( touched.value ).toBe( '' );
 	} );
 
-	it( 'stays empty when a Source change rebuilds the Embed', () => {
-		const { source, touched } = boot( {
+	it( 'stays empty when a Source change rebuilds the Embed', async () => {
+		const { source, touched } = await boot( {
 			source: 'post',
 			embedOptions: [ 'none', 'audio_post' ],
 			embed: 'audio_post',
@@ -141,8 +148,8 @@ describe( 'classic-metabox embed touched flag', () => {
 		expect( touched.value ).toBe( '' );
 	} );
 
-	it( 'is not required for the Embed to be recomputed', () => {
-		const { output, embed } = boot( { withTouched: false } );
+	it( 'is not required for the Embed to be recomputed', async () => {
+		const { output, embed } = await boot( { withTouched: false } );
 
 		change( output, 'video' );
 
