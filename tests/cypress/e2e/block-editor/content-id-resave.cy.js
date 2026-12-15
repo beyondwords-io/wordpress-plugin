@@ -2,6 +2,8 @@
  * @group block-editor
  * @covers src/editor/components/content-id/
  * @covers src/editor/components/generate-audio/
+ * @covers src/editor/components/play-audio/
+ * @covers src/editor/components/preview-panel/
  * @covers src/post/class-sync.php
  */
 
@@ -90,6 +92,33 @@ const expectScheduled = ( postId, scheduled ) => {
 		scheduled
 	);
 };
+
+// A stand-in SDK, so embeds can be asserted without loading the real player.
+const stubPlayerSdk = () => {
+	cy.on( 'window:before:load', ( win ) => {
+		win.__beyondwordsPlayerCalls = [];
+		win.BeyondWords = {
+			Player: class {
+				constructor( params ) {
+					win.__beyondwordsPlayerCalls.push( params );
+				}
+
+				destroy() {}
+			},
+		};
+	} );
+};
+
+const expectGenerating = ( panel ) => {
+	cy.get( `${ panel } .beyondwords-player-loading` ).should(
+		'contain',
+		'Generating…'
+	);
+	cy.window().its( '__beyondwordsPlayerCalls' ).should( 'have.length', 0 );
+};
+
+// The editor polls every 3 seconds, after a job that wp-cli takes seconds to run.
+const JOB_TIMEOUT = 20000;
 
 const plantContentId = ( postId, contentId ) =>
 	cy
@@ -272,6 +301,91 @@ context( 'Block Editor: Content ID across resaves', () => {
 
 						save( false );
 						expectContentId( postId, EXISTING_ID );
+					} );
+				} );
+
+				it( `${ postType.name }: shows Generating… while the job is pending, then the player`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: block vip generating ${ postType.slug }`,
+						status: 'draft',
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						stubPlayerSdk();
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/*',
+							{ statusCode: 200, body: { status: 'processed' } }
+						);
+
+						editPost( postId );
+						publish();
+						cy.openBeyondwordsEditorPanel();
+						expectGenerating( '.beyondwords-sidebar' );
+
+						// A load mid-queue finds the pending job in the post itself.
+						editPost( postId );
+						cy.openBeyondwordsPluginSidebar();
+						expectGenerating( '.beyondwords-sidebar__preview' );
+
+						cy.task( 'runAudioGeneration' );
+
+						cy.window()
+							.its( '__beyondwordsPlayerCalls.length', {
+								timeout: JOB_TIMEOUT,
+							} )
+							.should( 'be.gte', 1 );
+						cy.window()
+							.its( '__beyondwordsPlayerCalls' )
+							.then( ( calls ) => {
+								calls.forEach( ( call ) => {
+									expect( call.contentId ).to.equal(
+										createdId()
+									);
+								} );
+							} );
+						cy.get(
+							'.beyondwords-sidebar__preview .beyondwords-player-loading'
+						).should( 'not.exist' );
+
+						expectEditorContentId( createdId() );
+						cy.window().should( ( win ) => {
+							expect(
+								win.wp.data
+									.select( 'core/editor' )
+									.isEditedPostDirty()
+							).to.equal( false );
+						} );
+					} );
+				} );
+
+				it( `${ postType.name }: a job that ends without audio replaces Generating… with a message`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: block vip no audio ${ postType.slug }`,
+						status: 'draft',
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						stubPlayerSdk();
+
+						editPost( postId );
+						publish();
+						cy.openBeyondwordsEditorPanel();
+						expectGenerating( '.beyondwords-sidebar' );
+
+						// Unticked before the job runs, so the job skips the post.
+						cy.task( 'setPostMeta', {
+							postId,
+							metaKey: 'beyondwords_generate_audio',
+							metaValue: '0',
+						} );
+						cy.task( 'runAudioGeneration' );
+
+						cy.get(
+							'.beyondwords-sidebar .beyondwords-player-message',
+							{ timeout: JOB_TIMEOUT }
+						).should( 'contain', 'No content was generated.' );
+						cy.get(
+							'.beyondwords-sidebar .beyondwords-player-loading'
+						).should( 'not.exist' );
 					} );
 				} );
 

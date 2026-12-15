@@ -10,8 +10,8 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import PlayAudioCheck from './check';
-import { useBeyondWordsPlayer } from './hooks';
+import { useAwaitGeneration } from './await-generation';
+import { useBeyondWordsPlayer, useHasPlayAudioAction } from './hooks';
 
 /**
  * The message to show when the player did not (yet) embed.
@@ -48,6 +48,9 @@ function PlayAudio( {
 
 	const [ target, setTarget ] = useState( null );
 
+	const hasPlayAudio = useHasPlayAudioAction();
+	const awaiting = useAwaitGeneration();
+
 	const { player, status, isPolling, timedOut } = useBeyondWordsPlayer( {
 		target,
 		projectId,
@@ -58,35 +61,46 @@ function PlayAudio( {
 
 	// Only speak up once polling has settled without a player (error/skipped/
 	// timeout). While polling, the spinner covers it.
-	const message =
+	let isLoading = isPolling;
+	let message =
 		! isPolling && ! player ? terminalMessage( status, timedOut ) : null;
 
+	// No player yet: a queued generate job may still be writing the content ID.
+	if ( ! hasPlayAudio ) {
+		isLoading = awaiting.isPolling;
+		message = awaiting.isDone
+			? terminalMessage( awaiting.status, awaiting.timedOut )
+			: null;
+
+		if ( ! isLoading && ! message ) {
+			return null;
+		}
+	}
+
 	return (
-		<PlayAudioCheck>
-			<Wrapper>
-				<div className="beyondwords-player-box-wrapper">
-					{ /* Live region scoped to the status text only, so the
-					     player's own DOM isn't announced when it embeds. */ }
-					{ ( isPolling || message ) && (
-						<div role="status" aria-live="polite">
-							{ isPolling && (
-								<p className="beyondwords-player-loading">
-									<Spinner />
-									{ __( 'Generating…', 'speechkit' ) }
-								</p>
-							) }
-							{ message && (
-								<p className="beyondwords-player-message">
-									{ message }
-								</p>
-							) }
-						</div>
-					) }
-					{ /* Always mounted so the player has a stable target. */ }
-					<div ref={ setTarget }></div>
-				</div>
-			</Wrapper>
-		</PlayAudioCheck>
+		<Wrapper>
+			<div className="beyondwords-player-box-wrapper">
+				{ /* Live region scoped to the status text only, so the
+				     player's own DOM isn't announced when it embeds. */ }
+				{ ( isLoading || message ) && (
+					<div role="status" aria-live="polite">
+						{ isLoading && (
+							<p className="beyondwords-player-loading">
+								<Spinner />
+								{ __( 'Generating…', 'speechkit' ) }
+							</p>
+						) }
+						{ message && (
+							<p className="beyondwords-player-message">
+								{ message }
+							</p>
+						) }
+					</div>
+				) }
+				{ /* Stays mounted while the player can load, so it has a stable target. */ }
+				{ hasPlayAudio && <div ref={ setTarget }></div> }
+			</div>
+		</Wrapper>
 	);
 }
 

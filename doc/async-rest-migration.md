@@ -63,22 +63,65 @@ returns immediately: [src/post/class-sync.php](../src/post/class-sync.php).
 ### Editor state while the job is queued
 
 Deferral means the post-publish page load has **no content ID at all**, so there
-is nothing for the content-status poll (`#566`) to query. Left alone the classic
-metabox rendered the "Player" heading and nothing else — no player, no spinner,
-no message — until the author reloaded.
+is nothing for the content-status poll (`#566`) to query. Left alone, both
+editors rendered no player, spinner or message until the author reloaded after
+the job had run.
 
-`Metabox::awaiting_generation_embed()` covers that window: when
+#### The pending flag
+
+`Sync::schedule_audio_generation()` stamps the protected post meta
+`_beyondwords_generation_pending` (`Sync::GENERATION_PENDING_META_KEY`) with the
+time. The cron handler, `Sync::run_queued_generation()`, re-stamps it when the
+job starts and clears it in a `finally` when the job ends: success, API failure,
+skip or ineligible post. It leaves the flag alone if a save during the run
+queued another job. Trashing or deleting the post clears it along with the
+event.
+
+`Sync::is_generation_pending()` is true while the event is queued, and for
+`Sync::GENERATION_RUNNING_TIMEOUT` (5 minutes) after a job starts. The flag
+covers the running window, when cron has already dequeued the event so
+`wp_next_scheduled()` is false. The timeout stops a job killed mid-run (a fatal
+skips the `finally`) from leaving it set for good.
+
+The editors read it from a read-only `beyondwords_generation_pending` REST field
+(`edit` context only) rather than registered meta: the block editor resends the
+whole meta object on save, which would write a stale flag back after the job
+cleared it.
+
+#### Block editor
+
+`selectIsAwaitingGeneration()`
+([play-audio/await-generation.js](../src/editor/components/play-audio/await-generation.js))
+is true when the flag is set and the post has nothing to play. The save that
+queues the job returns the flag in its response, so the play-audio panel (and
+the sidebar Preview panel) shows "Generating…" straight after publish, and on
+any load while the job is pending.
+
+`useAwaitGeneration()` then polls the post over `wp/v2` until the job ends and
+puts what it wrote into the store with `receiveEntityRecords()`, which doesn't
+mark the post dirty. A pending meta edit would hide the new values, so it also
+refreshes the server-written keys the author hasn't changed, by the same test
+as [Saves from a stale editor](#saves-from-a-stale-editor). The existing `useBeyondWordsPlayer()`
+path takes over from there and still waits for `processed` before embedding, so
+no 404 is CDN-cached. A job that ends without an ID shows "Generation failed."
+(plus the error notice) or "No content was generated."; running out of time
+shows "Generation is taking longer than expected."
+
+#### Classic editor
+
+`Metabox::awaiting_generation_embed()` covers the same window: when
 `wp_next_scheduled( Sync::GENERATE_AUDIO_CRON_HOOK, … )` is set but no content ID
 exists, it renders the loading container with `data-post-id` /
 `data-await-content`. `awaitContentId()` in `content-id/classic-metabox.js` then
 polls the post's own meta over `wp/v2` until the cron job writes an ID, sets the
-data attributes and hands off to `initMetaboxPlayer()` — so the player still
-waits for `processed` rather than embedding a 404 the CDN would cache.
+data attributes and hands off to `initMetaboxPlayer()`.
 
-It reuses `pollContentStatus()` by reporting `queued` (already a non-terminal
-status) until the ID lands, inheriting the time budget, hidden-tab handling and
-supersede token. Gating on the scheduled job matters: a post with nothing queued
-has no audio coming, so a spinner there would never resolve.
+#### Both editors
+
+Both reuse `pollContentStatus()` by reporting `queued` (already a non-terminal
+status) until the job ends, inheriting the time budget and hidden-tab handling.
+Gating on a pending job matters: a post with nothing queued has no audio coming,
+so a spinner there would never resolve.
 
 ### Saves from a stale editor
 

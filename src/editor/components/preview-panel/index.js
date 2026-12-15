@@ -10,12 +10,12 @@ import { useSelect } from '@wordpress/data';
  */
 import ErrorNotice from '../error-notice';
 import PlayAudio from '../play-audio';
+import { selectIsAwaitingGeneration } from '../play-audio/await-generation';
 
 /**
  * Whether the post has audio/video ready to preview.
  *
- * Matches PlayAudioCheck so the panel hides when PlayAudio would render nothing;
- * legacy `podcast_id` keys are recognised for upgraded posts.
+ * Legacy `podcast_id` keys are recognised for upgraded posts.
  *
  * @param {Function} select Redux-style select() from `@wordpress/data`.
  *
@@ -47,7 +47,10 @@ function hasError( select ) {
 export function PreviewPanel() {
 	// An error alone also shows the panel, mirroring the document-settings display.
 	const showPanel = useSelect(
-		( select ) => hasGeneratedContent( select ) || hasError( select ),
+		( select ) =>
+			hasGeneratedContent( select ) ||
+			hasError( select ) ||
+			selectIsAwaitingGeneration( select ),
 		[]
 	);
 
