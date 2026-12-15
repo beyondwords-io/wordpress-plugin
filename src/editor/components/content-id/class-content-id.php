@@ -67,18 +67,21 @@ class ContentId {
 					<?php esc_html_e( 'Content ID', 'speechkit' ); ?>
 				</label>
 			</p>
+			<?php // Firefox restores form state on reload under WP 6.7's admin headers. ?>
 			<input
 				type="text"
 				id="beyondwords_content_id"
 				name="beyondwords_content_id"
 				class="beyondwords-metabox-content-id__input"
 				value="<?php echo esc_attr( $content_id ); ?>"
+				autocomplete="off"
 			/>
 			<input
 				type="hidden"
 				id="beyondwords_content_id_original"
 				name="beyondwords_content_id_original"
 				value="<?php echo esc_attr( $content_id ); ?>"
+				autocomplete="off"
 			/>
 			<div class="beyondwords-metabox-content-id__actions">
 				<button

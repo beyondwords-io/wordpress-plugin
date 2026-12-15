@@ -29,7 +29,7 @@ class SyncTest extends TestCase
         $this->assertEquals(99, has_action('wp_after_insert_post', array(Sync::class, 'on_add_or_update_post')));
         $this->assertEquals(10, has_action('wp_trash_post', array(Sync::class, 'on_trash_post')));
         $this->assertEquals(10, has_action('before_delete_post', array(Sync::class, 'on_delete_post')));
-        $this->assertEquals(10, has_action(Sync::GENERATE_AUDIO_CRON_HOOK, array(Sync::class, 'generate_audio_for_post')));
+        $this->assertEquals(10, has_action(Sync::GENERATE_AUDIO_CRON_HOOK, array(Sync::class, 'generate_deferred_audio_for_post')));
         $this->assertEquals(10, has_action(Sync::DELETE_AUDIO_CRON_HOOK, array(Sync::class, 'delete_audio_by_ids')));
         $this->assertEquals(10, has_action('is_protected_meta', array(Sync::class, 'is_protected_meta')));
         $this->assertEquals(10, has_action('get_post_metadata', array(Sync::class, 'get_lang_code_from_json_if_empty')));
@@ -1759,6 +1759,47 @@ class SyncTest extends TestCase
         wp_delete_post($postId, true);
         delete_option('beyondwords_api_key');
         delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function deferred_job_resolves_an_unset_flag_via_preselect()
+    {
+        update_option('beyondwords_api_key', BEYONDWORDS_TESTS_API_KEY);
+        update_option('beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'all']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        // Outside REST an unset flag means "don't generate"…
+        $this->assertFalse(Sync::generate_audio_for_post($postId));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_content_id', true));
+
+        // …but the job an editor save queued honours Preselect, without storing the flag.
+        Sync::generate_deferred_audio_for_post($postId);
+        $this->assertSame(BEYONDWORDS_TESTS_CONTENT_ID, get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_generate_audio', true));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_api_key');
+        delete_option('beyondwords_project_id');
+        delete_option('beyondwords_preselect');
+    }
+
+    /**
+     * @test
+     */
+    public function deferred_job_respects_preselect_off()
+    {
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'off']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        $this->assertFalse(Sync::generate_deferred_audio_for_post($postId));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_preselect');
     }
 
     /**

@@ -4,6 +4,7 @@
  * @covers src/editor/components/generate-audio/
  * @covers src/editor/classic/class-metabox.php
  * @covers src/post/class-sync.php
+ * @covers tests/fixtures/wp-content/plugins/beyondwords-emulate-vip.php
  */
 
 /* global Cypress, cy, before, beforeEach, after, context, it */
@@ -181,6 +182,39 @@ context( 'Classic Editor: Content ID across resaves', () => {
 						save( false );
 						expectContentId( postId, '' );
 						expectField( '' );
+					} );
+				} );
+
+				it( `${ postType.name }: Fetch resolves a typed ID, and Update keeps the fetched one`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: sync fetch ${ postType.slug }`,
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						// The content endpoint also accepts a source ID and answers with the canonical one.
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/12345*',
+							{
+								statusCode: 200,
+								body: {
+									id: OTHER_ID,
+									project_id: Cypress.expose( 'projectId' ),
+									status: 'error',
+								},
+							}
+						);
+
+						editPost( postId );
+
+						cy.get( '#beyondwords_content_id' )
+							.clear()
+							.type( '12345' );
+						cy.get( '#beyondwords__content-id--fetch' ).click();
+						expectField( OTHER_ID );
+						expectContentId( postId, OTHER_ID );
+
+						save( false );
+						expectContentId( postId, OTHER_ID );
 					} );
 				} );
 			} );

@@ -49,7 +49,8 @@ returns immediately: [src/post/class-sync.php](../src/post/class-sync.php).
   is traffic-triggered and unreliable, so we keep the synchronous call. VIP runs
   WP-Cron from a real system cron, so the deferred job fires promptly.
 - Overridable via the `beyondwords_async_generate_audio` filter.
-- The cron job re-runs `generate_audio_for_post()`, which re-checks eligibility
+- The cron job runs `generate_deferred_audio_for_post()`, which re-checks
+  eligibility (resolving an unset flag via Preselect, as the queuing save did)
   and passes the API response to `process_response()` → writes
   `beyondwords_project_id`, `beyondwords_content_id` and
   `beyondwords_preview_token` exactly as the synchronous path does. Language and
