@@ -238,12 +238,12 @@ export function selectIsAwaitingGeneration( select ) {
 
 	return Boolean(
 		getEditedPostAttribute( 'status' ) !== 'pending' &&
-			getEditedPostAttribute( 'beyondwords_generation_queued' ) &&
-			! (
-				meta.beyondwords_content_id ||
-				meta.beyondwords_podcast_id ||
-				meta.speechkit_podcast_id
-			)
+		getEditedPostAttribute( 'beyondwords_generation_queued' ) &&
+		! (
+			meta.beyondwords_content_id ||
+			meta.beyondwords_podcast_id ||
+			meta.speechkit_podcast_id
+		)
 	);
 }
 
@@ -351,7 +351,7 @@ export function selectHasPlayAudioAction( select ) {
 	return Boolean(
 		( status !== 'pending' &&
 			( hasClientSideContent || hasRestApiContent ) ) ||
-			selectIsAwaitingGeneration( select )
+		selectIsAwaitingGeneration( select )
 	);
 }
 
