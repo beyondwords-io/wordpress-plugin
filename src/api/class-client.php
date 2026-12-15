@@ -590,6 +590,7 @@ class Client {
 			return $decoded;
 		}
 
+		// 424 when the API rejected the request, 502 when it failed or never answered.
 		$data = [
 			'status'     => ( $status >= 400 && $status < 500 ) ? 424 : 502,
 			'api_status' => $status,
@@ -651,6 +652,23 @@ class Client {
 		$data = $error->get_error_data();
 
 		return is_array( $data ) ? (int) ( $data['api_status'] ?? 0 ) : 0;
+	}
+
+	/**
+	 * Wrap an endpoint result for a REST proxy, keeping the upstream status but not its body.
+	 */
+	public static function rest_response( array|\WP_Error $response ): \WP_REST_Response|\WP_Error {
+		if ( ! is_wp_error( $response ) ) {
+			return rest_ensure_response( $response );
+		}
+
+		$data = is_array( $response->get_error_data() ) ? $response->get_error_data() : [];
+
+		return new \WP_Error(
+			$response->get_error_code(),
+			$response->get_error_message(),
+			array_intersect_key( $data, array_flip( [ 'status', 'api_status' ] ) )
+		);
 	}
 
 	private static function missing_id_error(): \WP_Error {

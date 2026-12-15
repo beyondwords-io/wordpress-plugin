@@ -366,6 +366,6 @@ class InspectPanel {
 			$response['project_id'] = $project_id;
 		}
 
-		return rest_ensure_response( $response );
+		return \BeyondWords\Api\Client::rest_response( $response );
 	}
 }

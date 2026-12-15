@@ -1831,4 +1831,35 @@ class ClientTest extends TestCase
         $this->assertSame('Beta', $voice['name']);
     }
 
+    /**
+     * @test
+     */
+    public function rest_response_keeps_the_upstream_status_but_not_its_body()
+    {
+        $error = new \WP_Error('beyondwords_api_error', 'Not Found', [
+            'status'     => 424,
+            'api_status' => 404,
+            'body'       => ['code' => 404, 'message' => 'Not Found', 'errors' => [['location' => 'id']]],
+        ]);
+
+        $response = Client::rest_response($error);
+
+        $this->assertWPError($response);
+        $this->assertSame('beyondwords_api_error', $response->get_error_code());
+        $this->assertSame('Not Found', $response->get_error_message());
+        $this->assertSame(['status' => 424, 'api_status' => 404], $response->get_error_data());
+        $this->assertSame(404, Client::api_status($response));
+    }
+
+    /**
+     * @test
+     */
+    public function rest_response_wraps_a_decoded_body_as_a_rest_response()
+    {
+        $response = Client::rest_response(['id' => 'abc-123']);
+
+        $this->assertInstanceOf(\WP_REST_Response::class, $response);
+        $this->assertSame(200, $response->get_status());
+        $this->assertSame(['id' => 'abc-123'], $response->get_data());
+    }
 }

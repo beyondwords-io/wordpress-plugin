@@ -930,7 +930,7 @@ class SelectVoice {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public static function languages_rest_api_response(): \WP_REST_Response|\WP_Error {
-		return rest_ensure_response( \BeyondWords\Api\Client::get_languages() );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_languages() );
 	}
 
 	/**
@@ -945,6 +945,6 @@ class SelectVoice {
 	public static function voices_rest_api_response( \WP_REST_Request $data ): \WP_REST_Response|\WP_Error {
 		$params = $data->get_url_params();
 
-		return rest_ensure_response( \BeyondWords\Api\Client::get_voices( $params['languageCode'] ) );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_voices( $params['languageCode'] ) );
 	}
 }

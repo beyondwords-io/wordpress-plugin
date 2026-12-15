@@ -384,7 +384,7 @@ class Settings {
 	public static function rest_video_settings_response( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$project_id = (int) $request->get_param( 'projectId' );
 
-		return rest_ensure_response( \BeyondWords\Api\Client::get_video_settings( $project_id ) );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_video_settings( $project_id ) );
 	}
 
 	/**
@@ -399,7 +399,7 @@ class Settings {
 	public static function rest_project_response( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$project_id = (int) $request->get_param( 'projectId' );
 
-		return rest_ensure_response( \BeyondWords\Api\Client::get_project( $project_id ) );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_project( $project_id ) );
 	}
 
 	/**
@@ -410,7 +410,7 @@ class Settings {
 	 * @since 7.0.0
 	 */
 	public static function rest_summarization_settings_templates_response(): \WP_REST_Response|\WP_Error {
-		return rest_ensure_response( \BeyondWords\Api\Client::get_summarization_settings_templates() );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_summarization_settings_templates() );
 	}
 
 	/**
@@ -421,6 +421,6 @@ class Settings {
 	 * @since 7.0.0
 	 */
 	public static function rest_video_settings_templates_response(): \WP_REST_Response|\WP_Error {
-		return rest_ensure_response( \BeyondWords\Api\Client::get_video_settings_templates() );
+		return \BeyondWords\Api\Client::rest_response( \BeyondWords\Api\Client::get_video_settings_templates() );
 	}
 }

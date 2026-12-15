@@ -261,5 +261,6 @@ class InspectTest extends TestCase
         $this->assertWPError($response);
         $this->assertSame(404, \BeyondWords\Api\Client::api_status($response));
         $this->assertSame(424, $response->get_error_data()['status']);
+        $this->assertArrayNotHasKey('body', $response->get_error_data());
     }
 }
