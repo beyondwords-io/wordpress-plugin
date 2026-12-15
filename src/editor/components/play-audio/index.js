@@ -11,7 +11,7 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies
  */
 import PlayAudioCheck from './check';
-import { useBeyondWordsPlayer } from './hooks';
+import { useAwaitQueuedGeneration, useBeyondWordsPlayer } from './hooks';
 
 /**
  * The message to show when the player did not (yet) embed.
@@ -48,18 +48,27 @@ function PlayAudio( {
 
 	const [ target, setTarget ] = useState( null );
 
+	const { isAwaiting, timedOut: awaitTimedOut } = useAwaitQueuedGeneration();
+
+	// No target while queued: without a content ID the hook would embed by sourceId.
 	const { player, status, isPolling, timedOut } = useBeyondWordsPlayer( {
-		target,
+		target: isAwaiting ? null : target,
 		projectId,
 		sourceId,
 		contentId,
 		previewToken,
 	} );
 
+	const isLoading = isPolling || ( isAwaiting && ! awaitTimedOut );
+
 	// Only speak up once polling has settled without a player (error/skipped/
 	// timeout). While polling, the spinner covers it.
-	const message =
-		! isPolling && ! player ? terminalMessage( status, timedOut ) : null;
+	let message = null;
+	if ( isAwaiting ) {
+		message = awaitTimedOut ? terminalMessage( undefined, true ) : null;
+	} else if ( ! isPolling && ! player ) {
+		message = terminalMessage( status, timedOut );
+	}
 
 	return (
 		<PlayAudioCheck>
@@ -67,9 +76,9 @@ function PlayAudio( {
 				<div className="beyondwords-player-box-wrapper">
 					{ /* Live region scoped to the status text only, so the
 					     player's own DOM isn't announced when it embeds. */ }
-					{ ( isPolling || message ) && (
+					{ ( isLoading || message ) && (
 						<div role="status" aria-live="polite">
-							{ isPolling && (
+							{ isLoading && (
 								<p className="beyondwords-player-loading">
 									<Spinner />
 									{ __( 'Generating…', 'speechkit' ) }

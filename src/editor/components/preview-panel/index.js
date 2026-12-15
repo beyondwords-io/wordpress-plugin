@@ -10,6 +10,7 @@ import { useSelect } from '@wordpress/data';
  */
 import ErrorNotice from '../error-notice';
 import PlayAudio from '../play-audio';
+import { selectIsAwaitingGeneration } from '../play-audio/hooks';
 
 /**
  * Whether the post has audio/video ready to preview.
@@ -25,8 +26,8 @@ function hasGeneratedContent( select ) {
 	const meta = select( 'core/editor' ).getEditedPostAttribute( 'meta' );
 	return Boolean(
 		meta?.beyondwords_content_id ||
-		meta?.beyondwords_podcast_id ||
-		meta?.speechkit_podcast_id
+			meta?.beyondwords_podcast_id ||
+			meta?.speechkit_podcast_id
 	);
 }
 
@@ -47,7 +48,10 @@ function hasError( select ) {
 export function PreviewPanel() {
 	// An error alone also shows the panel, mirroring the document-settings display.
 	const showPanel = useSelect(
-		( select ) => hasGeneratedContent( select ) || hasError( select ),
+		( select ) =>
+			hasGeneratedContent( select ) ||
+			hasError( select ) ||
+			selectIsAwaitingGeneration( select ),
 		[]
 	);
 

@@ -108,6 +108,10 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 
 Release date: TBC
 
+**Fixes**
+
+* [#XXX](https://github.com/beyondwords-io/wordpress-plugin/pull/XXX) Fix audio never generating on WordPress VIP when "Generate audio" was preselected in the block editor, and show its progress without a reload.
+
 **Compatibility**
 
 * [#670](https://github.com/beyondwords-io/wordpress-plugin/pull/670) Tested up to WordPress 7.2.

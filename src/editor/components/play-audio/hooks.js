@@ -4,7 +4,8 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { useSelect } from '@wordpress/data';
+import { store as coreStore } from '@wordpress/core-data';
+import { useRegistry, useSelect } from '@wordpress/data';
 import { useEffect, useState } from '@wordpress/element';
 
 /**
@@ -223,14 +224,105 @@ export function useBeyondWordsPlayer( {
 }
 
 /**
- * Whether the post has everything the BeyondWords player needs to load a preview.
+ * Whether the post is waiting on a queued background (VIP cron) generation job.
+ *
+ * The REST field is set server-side; see doc/async-rest-migration.md.
+ *
+ * @param {Function} select Redux-style select() from `@wordpress/data`.
+ *
+ * @return {boolean} True while a job is queued and no content ID exists yet.
+ */
+export function selectIsAwaitingGeneration( select ) {
+	const { getEditedPostAttribute } = select( 'core/editor' );
+	const meta = getEditedPostAttribute( 'meta' ) || {};
+
+	return Boolean(
+		getEditedPostAttribute( 'status' ) !== 'pending' &&
+			getEditedPostAttribute( 'beyondwords_generation_queued' ) &&
+			! (
+				meta.beyondwords_content_id ||
+				meta.beyondwords_podcast_id ||
+				meta.speechkit_podcast_id
+			)
+	);
+}
+
+/**
+ * Poll a queued post until its background job has run, then merge in its meta.
+ *
+ * @return {{isAwaiting: boolean, timedOut: boolean}} The await state.
+ */
+export function useAwaitQueuedGeneration() {
+	const registry = useRegistry();
+	const { isAwaiting, postType, postId } = useSelect( ( select ) => {
+		const { getCurrentPostType, getCurrentPostId } =
+			select( 'core/editor' );
+		return {
+			isAwaiting: selectIsAwaitingGeneration( select ),
+			postType: getCurrentPostType(),
+			postId: getCurrentPostId(),
+		};
+	}, [] );
+	const [ timedOut, setTimedOut ] = useState( false );
+
+	useEffect( () => {
+		setTimedOut( false );
+
+		if ( ! isAwaiting ) {
+			return;
+		}
+
+		const controller = new AbortController();
+		const { baseURL } = registry
+			.select( coreStore )
+			.getEntityConfig( 'postType', postType );
+
+		pollContentStatus( {
+			fetchStatus: async () => {
+				// Only these fields: a full record re-renders the post server-side.
+				const record = await apiFetch( {
+					path: `${ baseURL }/${ postId }?context=edit&_fields=id,meta,beyondwords_generation_queued`,
+					signal: controller.signal,
+				} );
+
+				// 'queued' is non-terminal, so polling continues.
+				if (
+					record.beyondwords_generation_queued ||
+					registry.select( 'core/editor' ).isSavingPost()
+				) {
+					return { status: 'queued' };
+				}
+
+				// Merges into the saved record, leaving title, content and edits alone.
+				registry
+					.dispatch( coreStore )
+					.receiveEntityRecords( 'postType', postType, record );
+
+				return { status: 'ran' };
+			},
+			isHidden: () => document.hidden,
+			signal: controller.signal,
+		} )
+			.then( ( result ) => setTimedOut( result.timedOut ) )
+			.catch( () => {
+				// Aborted (unmount, or the job ran and the editor updated).
+			} );
+
+		return () => controller.abort();
+	}, [ registry, isAwaiting, postType, postId ] );
+
+	return { isAwaiting, timedOut };
+}
+
+/**
+ * Whether the player can load a preview, or is waiting on a queued generation job.
  *
  * Pure selector (usable in `useSelect`/`withSelect`, unit-testable). Legacy
  * `podcast_id` keys are recognised so upgraded posts still preview.
  *
  * @param {Function} select Redux-style select() from `@wordpress/data`.
  *
- * @return {boolean} True when the player can load.
+ * @return {boolean} True when the player can load or is awaiting a job.
  */
 export function selectHasPlayAudioAction( select ) {
 	const { getEditedPostAttribute } = select( 'core/editor' );
@@ -257,14 +349,16 @@ export function selectHasPlayAudioAction( select ) {
 	const hasRestApiContent = ! isClientSide && projectId && contentId;
 
 	return Boolean(
-		status !== 'pending' && ( hasClientSideContent || hasRestApiContent )
+		( status !== 'pending' &&
+			( hasClientSideContent || hasRestApiContent ) ) ||
+			selectIsAwaitingGeneration( select )
 	);
 }
 
 /**
  * Hook wrapper around {@link selectHasPlayAudioAction} for function components.
  *
- * @return {boolean} True when the player can load.
+ * @return {boolean} True when the player can load or is awaiting a job.
  */
 export function useHasPlayAudioAction() {
 	return useSelect( selectHasPlayAudioAction, [] );

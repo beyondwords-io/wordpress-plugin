@@ -26,6 +26,7 @@ class SyncTest extends TestCase
 
         $this->assertEquals(99, has_action('init', array(Sync::class, 'register_meta')));
         $this->assertEquals(10, has_action('rest_api_init', array(Sync::class, 'register_rest_meta_visibility')));
+        $this->assertEquals(10, has_action('rest_api_init', array(Sync::class, 'register_rest_generation_queued')));
         $this->assertEquals(99, has_action('wp_after_insert_post', array(Sync::class, 'on_add_or_update_post')));
         $this->assertEquals(10, has_action('wp_trash_post', array(Sync::class, 'on_trash_post')));
         $this->assertEquals(10, has_action('before_delete_post', array(Sync::class, 'on_delete_post')));
@@ -1759,6 +1760,39 @@ class SyncTest extends TestCase
         wp_delete_post($postId, true);
         delete_option('beyondwords_api_key');
         delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_generation_queued_field_reports_the_queued_job_in_edit_context_only()
+    {
+        global $wp_rest_server;
+        $server = $wp_rest_server = new \WP_REST_Server;
+        do_action('rest_api_init');
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+        $editorId = self::factory()->user->create(['role' => 'editor']);
+        wp_set_current_user($editorId);
+
+        $request = new \WP_REST_Request('GET', "/wp/v2/posts/{$postId}");
+        $request->set_param('context', 'edit');
+
+        $this->assertFalse($server->dispatch($request)->get_data()['beyondwords_generation_queued']);
+
+        wp_schedule_single_event(time() + 3600, Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        $this->assertTrue(Sync::is_audio_generation_queued($postId));
+        $this->assertTrue($server->dispatch($request)->get_data()['beyondwords_generation_queued']);
+
+        $view = $server->dispatch(new \WP_REST_Request('GET', "/wp/v2/posts/{$postId}"))->get_data();
+        $this->assertArrayNotHasKey('beyondwords_generation_queued', $view);
+
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        $this->assertFalse(Sync::is_audio_generation_queued($postId));
+
+        wp_set_current_user(0);
+        wp_delete_user($editorId);
+        wp_delete_post($postId, true);
     }
 
     /**

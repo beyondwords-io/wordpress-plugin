@@ -468,6 +468,30 @@ Cypress.Commands.add( 'hasPlayerInstances', ( num = 1, params = {} ) => {
 	} );
 } );
 
+/**
+ * Record `new BeyondWords.Player()` calls in `win.__beyondwordsPlayerCalls`.
+ *
+ * Pinned with a no-op setter because the classic metabox still loads the real
+ * SDK, which would otherwise replace the stub when it executes. Only attaches to
+ * pages loaded by cy.visit(), not to form-submit navigations.
+ */
+Cypress.Commands.add( 'stubPlayerSdk', () => {
+	cy.on( 'window:before:load', ( win ) => {
+		win.__beyondwordsPlayerCalls = [];
+		const stub = {
+			Player: function ( params ) {
+				win.__beyondwordsPlayerCalls.push( params );
+				this.destroy = function () {};
+			},
+		};
+		Object.defineProperty( win, 'BeyondWords', {
+			configurable: true,
+			get: () => stub,
+			set: () => {},
+		} );
+	} );
+} );
+
 Cypress.Commands.add( 'hasNoBeyondwordsWindowObject', () => {
 	cy.window( { timeout: 4000 } ).should( ( win ) => {
 		if ( 'BeyondWords' in win ) {

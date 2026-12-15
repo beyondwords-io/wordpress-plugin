@@ -119,6 +119,7 @@ class Sync {
 	public static function init(): void {
 		add_action( 'init', [ self::class, 'register_meta' ], 99, 3 );
 		add_action( 'rest_api_init', [ self::class, 'register_rest_meta_visibility' ] );
+		add_action( 'rest_api_init', [ self::class, 'register_rest_generation_queued' ] );
 
 		add_action( 'wp_after_insert_post', [ self::class, 'on_add_or_update_post' ], 99 );
 		add_action( 'wp_trash_post', [ self::class, 'on_trash_post' ] );
@@ -616,6 +617,33 @@ class Sync {
 	}
 
 	/**
+	 * Expose the queued-job flag the block editor polls; see doc/async-rest-migration.md.
+	 *
+	 * @since 7.2.1
+	 */
+	public static function register_rest_generation_queued(): void {
+		$post_types = \BeyondWords\Settings\Utils::get_compatible_post_types();
+
+		if ( ! is_array( $post_types ) ) {
+			return;
+		}
+
+		register_rest_field(
+			$post_types,
+			'beyondwords_generation_queued',
+			[
+				'get_callback' => static fn( array $post ): bool => self::is_audio_generation_queued( (int) $post['id'] ),
+				'schema'       => [
+					'description' => __( 'Whether BeyondWords audio generation is queued in the background.', 'speechkit' ),
+					'type'        => 'boolean',
+					'context'     => [ 'edit' ],
+					'readonly'    => true,
+				],
+			]
+		);
+	}
+
+	/**
 	 * Strip secret/internal BeyondWords meta from non-`edit` REST responses.
 	 *
 	 * `WP_REST_Meta_Fields` returns `show_in_rest` meta in the public `view`
@@ -687,6 +715,13 @@ class Sync {
 	}
 
 	/**
+	 * @since 7.2.1
+	 */
+	public static function is_audio_generation_queued( int $post_id ): bool {
+		return false !== wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] );
+	}
+
+	/**
 	 * Schedule a deferred audio-generation cron event for a post.
 	 *
 	 * No-ops when an event for this post is already queued, so repeated saves
@@ -695,7 +730,7 @@ class Sync {
 	 * @since 7.0.0
 	 */
 	private static function schedule_audio_generation( int $post_id ): void {
-		if ( wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] ) ) {
+		if ( self::is_audio_generation_queued( $post_id ) ) {
 			return;
 		}
 
@@ -818,6 +853,8 @@ class Sync {
 		// Eligibility is re-checked inside generate_audio_for_post() when the
 		// deferred job runs.
 		if ( self::is_async_generation_enabled() && self::should_generate_audio_for_post( $post_id ) ) {
+			// Cron runs outside REST, where a Preselect-only decision no longer applies.
+			update_post_meta( $post_id, 'beyondwords_generate_audio', '1' );
 			self::schedule_audio_generation( $post_id );
 
 			return true;

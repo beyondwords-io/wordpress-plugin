@@ -294,7 +294,7 @@ class Metabox {
 		}
 
 		// No queued job means no audio is coming, so a spinner would never resolve.
-		if ( ! wp_next_scheduled( \BeyondWords\Post\Sync::GENERATE_AUDIO_CRON_HOOK, [ $post->ID ] ) ) {
+		if ( ! \BeyondWords\Post\Sync::is_audio_generation_queued( $post->ID ) ) {
 			return;
 		}
 

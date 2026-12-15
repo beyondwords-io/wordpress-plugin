@@ -78,6 +78,22 @@ status) until the ID lands, inheriting the time budget, hidden-tab handling and
 supersede token. Gating on the scheduled job matters: a post with nothing queued
 has no audio coming, so a spinner there would never resolve.
 
+The block editor can't call `wp_next_scheduled()`, so `Sync::register_rest_generation_queued()`
+adds an `edit`-context REST field, `beyondwords_generation_queued`, to every
+compatible post type. It is in the save response, so the editor knows straight
+after publishing. While it is true and there is no content ID,
+`useAwaitQueuedGeneration()` in
+[play-audio/hooks.js](../src/editor/components/play-audio/hooks.js) shows
+"Generating…" and polls the post on the `pollContentStatus()` schedule with
+`_fields=id,meta,beyondwords_generation_queued`, so each poll skips rendering
+the post body. (Core-data's `getEntityRecord( …, { _fields } )` can't poll: its
+resolver returns early once the stored record has those fields, even after
+invalidation.) When the field turns false it hands the result to core-data's
+`receiveEntityRecords()`, which merges those fields into the saved record and
+leaves title, content and unsaved edits alone. The merged meta carries the
+content ID or error the job wrote, so the existing content-status poll or the
+error notice takes over without a reload.
+
 ### Background delete (VIP only)
 
 The trash and permanent-delete handlers use the same mechanism.

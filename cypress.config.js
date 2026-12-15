@@ -298,6 +298,23 @@ function setupNodeEvents( on, config ) {
 			return null;
 		},
 
+		async isAudioGenerationQueued( postId ) {
+			const result = await execWp(
+				`eval 'echo wp_next_scheduled( "beyondwords_generate_audio", [ ${ parseInt(
+					postId,
+					10
+				) } ] ) ? "yes" : "no";'`,
+				{ returnResult: true }
+			);
+			return result.stdout.trim().split( '\n' ).pop() === 'yes';
+		},
+
+		// WP-CLI, not a page load, so the job runs outside REST as Cron Control runs it on VIP.
+		async runAudioGenerationCron() {
+			await execWp( 'cron event run beyondwords_generate_audio' );
+			return null;
+		},
+
 		async getPostMeta( options ) {
 			const { postId, metaKey } = options;
 			try {
