@@ -111,6 +111,7 @@ Release date: TBC
 **Fixes**
 
 * [#657](https://github.com/beyondwords-io/wordpress-plugin/pull/657) Stop saving from a stale editor from unlinking existing audio.
+* [#669](https://github.com/beyondwords-io/wordpress-plugin/pull/669) Show "Generating…" in the block editor while audio is generated in the background.
 
 **Compatibility**
 
