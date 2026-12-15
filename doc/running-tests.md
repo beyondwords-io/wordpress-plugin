@@ -119,9 +119,9 @@ the suite differently — via the `cypress-io/github-action` with
 `browser: chrome` against its own WordPress install — so pass
 `--browser chrome` locally if you need to match CI's browser.
 
-##  Jest unit tests
+##  Vitest unit tests
 
-Jest covers the pure JavaScript helpers and the `@wordpress/data` settings
+Vitest covers the pure JavaScript helpers and the `@wordpress/data` settings
 store — logic that is awkward or unreliable to reach through the editor UI.
 Test files live next to the source they cover as `*.test.js`, for example
 [src/settings/store/index.test.js](../src/settings/store/index.test.js) and
@@ -134,9 +134,11 @@ npm run test:unit
 npm run test:unit:watch
 ```
 
-Both scripts wrap `wp-scripts test-unit-jest`, which reads the Jest config from
-[jest.config.cjs](../jest.config.cjs). The tests need no wp-env, database or
-built assets. CI runs `npm run test:unit` as its own **Jest** job.
+Both scripts wrap `wp-scripts test-unit-js`, which reads the Vitest config from
+[vitest.config.mjs](../vitest.config.mjs). Tests run in Node; a test that needs
+a DOM opts in with a `// @vitest-environment jsdom` first line. The tests need no
+wp-env, database or built assets. CI runs `npm run test:unit` as its own
+**Vitest** job.
 
 ##  PHPUnit tests
 
@@ -199,7 +201,7 @@ Hard-won details behind some non-obvious patterns in the Cypress suite:
   REST voices route stubs fine in the classic editor, but the block editor's
   `wp.data` store ends up empty. Branches that depend on voice-list contents
   (e.g. the single-bucket Model/Voice case) are covered by the classic-editor
-  spec plus Jest unit tests instead.
+  spec plus Vitest unit tests instead.
 
 ##  Further reading
 

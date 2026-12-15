@@ -3,7 +3,7 @@
  *
  * Embedding a player while the backend is still processing CDN-caches a 404 for
  * its first asset request, so callers poll and embed only once `processed`.
- * No React/@wordpress imports so the block editor, classic IIFE and jest share it.
+ * No React/@wordpress imports so the block editor, classic IIFE and unit tests share it.
  */
 
 /**

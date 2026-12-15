@@ -407,5 +407,5 @@ context( 'Block Editor: Select Voice', () => {
 	} );
 
 	// The single-bucket branch (Model dropdown hidden) is covered by the
-	// classic-editor spec and jest — cy.intercept can't stub the wp.data voices store.
+	// classic-editor spec and unit tests — cy.intercept can't stub the wp.data voices store.
 } );

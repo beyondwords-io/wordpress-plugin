@@ -1,4 +1,7 @@
-/* global describe, it, expect */
+/**
+ * External dependencies
+ */
+import { describe, it, expect } from 'vitest';
 
 /**
  * Internal dependencies
