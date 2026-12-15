@@ -232,6 +232,9 @@ class HeadTest extends TestCase
     public function add_meta_tags_escapes_output_properly(): void
     {
         $maliciousTitle = '<script>alert("xss")</script>';
+
+        // Save as an unfiltered_html user would, so the raw payload reaches add_meta_tags().
+        kses_remove_filters();
         wp_update_post([
             'ID' => $this->postId,
             'post_title' => $maliciousTitle,
@@ -245,9 +248,12 @@ class HeadTest extends TestCase
             Head::add_meta_tags();
         });
 
-        // No exact-string match: WordPress may swap in smart quotes (&#8220;) while escaping.
         $this->assertStringNotContainsString('<script>', $html, 'Should not contain unescaped script tag');
-        $this->assertMatchesRegularExpression('/content="[^"]*alert[^"]*"/', $html, 'Should have escaped content in attribute');
+        $this->assertStringContainsString(
+            'content="&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"',
+            $html,
+            'Should have escaped content in attribute'
+        );
     }
 
     /**
