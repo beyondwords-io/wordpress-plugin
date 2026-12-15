@@ -110,7 +110,7 @@ Release date: TBC
 
 **Fixes**
 
-* [#XXX](https://github.com/beyondwords-io/wordpress-plugin/pull/XXX) Fix audio never generating on WordPress VIP when "Generate audio" was preselected in the block editor, and show its progress without a reload.
+* [#671](https://github.com/beyondwords-io/wordpress-plugin/pull/671) Fix audio never generating on WordPress VIP when "Generate audio" was preselected in the block editor, and show its progress without a reload.
 
 **Compatibility**
 
