@@ -6,7 +6,7 @@ Tags: text-to-speech, tts, audio, AI, voice cloning
 Stable tag: 7.2.0
 Requires at least: 6.7
 Requires PHP: 8.0
-Tested up to: 7.1
+Tested up to: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -115,6 +115,7 @@ Release date: TBC
 **Compatibility**
 
 * [#657](https://github.com/beyondwords-io/wordpress-plugin/pull/657) Requires WordPress 6.7 or later.
+* [#670](https://github.com/beyondwords-io/wordpress-plugin/pull/670) Tested up to WordPress 7.2.
 
 **Codebase Enhancements**
 
