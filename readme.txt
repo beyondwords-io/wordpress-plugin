@@ -108,6 +108,10 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 
 Release date: TBC
 
+**Compatibility**
+
+* [#665](https://github.com/beyondwords-io/wordpress-plugin/pull/665) Tested up to WordPress 7.2.
+
 **Codebase Enhancements**
 
 * [#645](https://github.com/beyondwords-io/wordpress-plugin/pull/645) Update `@wordpress/scripts` to 36.0.0 and `markdown-it` to 14.3.2.
