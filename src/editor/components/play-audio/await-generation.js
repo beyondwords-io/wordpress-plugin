@@ -39,7 +39,7 @@ export const TIMEOUT_MS = 15 * 60 * 1000;
 export function generationStatus( post ) {
 	const meta = post?.meta ?? {};
 
-	// The job writes the content ID before the preview token, so wait for it to end.
+	// Wait for the job to end, so the editor receives its final meta.
 	if ( post?.[ GENERATION_PENDING_FIELD ] ) {
 		return 'queued';
 	}

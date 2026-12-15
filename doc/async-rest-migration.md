@@ -87,9 +87,12 @@ skips the `finally`) from leaving it set for good. The queue is checked before
 the flag, and the handler stamps every job it starts, so a job queued before
 7.3.0 (with no flag) still counts.
 
-The job writes the content ID before the preview token, so both editors treat a
-post as queued while the flag is set, even once it has a content ID. Accepting
-the ID earlier could end the wait with no preview token.
+`Sync::process_response()` writes the content ID after the preview token, so a
+reload or save response mid-job that sees the ID also sees its token. Both
+editors' polls still treat a post as queued while the flag is set, even once it
+has a content ID, so they receive the job's final meta. A Magic Embed job writes
+no content ID: both polls count its client-side integration method and project
+ID as done, and the classic editor then embeds by source ID.
 
 The editors read it from a read-only `beyondwords_generation_pending` REST field
 (`edit` context only) rather than registered meta: the block editor resends the

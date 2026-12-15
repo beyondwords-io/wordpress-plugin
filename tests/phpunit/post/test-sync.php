@@ -2610,6 +2610,38 @@ class SyncTest extends TestCase
      * @test
      * @group generationPending
      */
+    public function process_response_writes_the_content_id_after_the_preview_token()
+    {
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        $written = [];
+        $spy = function ($metaId, $objectId, $metaKey) use (&$written) {
+            $written[] = $metaKey;
+        };
+        add_action('added_post_meta', $spy, 10, 3);
+        add_action('updated_post_meta', $spy, 10, 3);
+
+        Sync::process_response(
+            ['id' => BEYONDWORDS_TESTS_CONTENT_ID, 'preview_token' => 'token'],
+            BEYONDWORDS_TESTS_PROJECT_ID,
+            $postId
+        );
+
+        remove_action('added_post_meta', $spy, 10);
+        remove_action('updated_post_meta', $spy, 10);
+
+        $this->assertSame(
+            ['beyondwords_project_id', 'beyondwords_preview_token', 'beyondwords_content_id'],
+            $written
+        );
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
     public function removing_audio_mid_queue_drops_the_queued_job()
     {
         $postId = $this->queueGeneration();

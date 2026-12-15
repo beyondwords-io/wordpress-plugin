@@ -185,6 +185,50 @@
 	}
 
 	/**
+	 * Replace the loading state with the player preview.
+	 *
+	 * @param {HTMLElement}   container   The #beyondwords-metabox-player element.
+	 * @param {() => boolean} isCancelled True once a newer init owns the container.
+	 * @param {Object}        source      `projectId` and `previewToken`, plus `contentId` or (Magic Embed) `sourceId`.
+	 */
+	function embedPreviewPlayer( container, isCancelled, source ) {
+		whenBeyondWordsReady().then( function () {
+			if ( isCancelled() ) {
+				return;
+			}
+
+			if (
+				typeof BeyondWords === 'undefined' ||
+				typeof BeyondWords.Player !== 'function'
+			) {
+				// SDK never emitted on this page or failed its bounded wait; generation
+				// itself succeeded, so clear the spinner. A refresh re-loads the SDK.
+				container.innerHTML = '';
+				return;
+			}
+
+			container.innerHTML = '';
+
+			// The SDK constructor can throw; contain it so a preview-only
+			// error can't surface as a fatal.
+			try {
+				new BeyondWords.Player( {
+					...source,
+					target: container,
+					projectId: Number( source.projectId ),
+					adverts: [],
+					analyticsConsent: 'none',
+					introsOutros: [],
+					playerStyle: 'small',
+					widgetStyle: 'none',
+				} );
+			} catch {
+				// Preview failed to initialise; saved content is intact.
+			}
+		} );
+	}
+
+	/**
 	 * Poll the content status, then embed the player once it is `processed`.
 	 *
 	 * Constructing the player only on `processed` means a 404 is never
@@ -219,44 +263,6 @@
 		const isCancelled = function () {
 			return container.beyondwordsPollToken !== token;
 		};
-
-		function embedPlayer() {
-			whenBeyondWordsReady().then( function () {
-				if ( isCancelled() ) {
-					return;
-				}
-
-				if (
-					typeof BeyondWords === 'undefined' ||
-					typeof BeyondWords.Player !== 'function'
-				) {
-					// SDK never emitted on this page or failed its bounded wait; generation
-					// itself succeeded, so clear the spinner. A refresh re-loads the SDK.
-					container.innerHTML = '';
-					return;
-				}
-
-				container.innerHTML = '';
-
-				// The SDK constructor can throw; contain it so a preview-only
-				// error can't surface as a fatal.
-				try {
-					new BeyondWords.Player( {
-						target: container,
-						projectId: Number( projectId ),
-						contentId,
-						previewToken,
-						adverts: [],
-						analyticsConsent: 'none',
-						introsOutros: [],
-						playerStyle: 'small',
-						widgetStyle: 'none',
-					} );
-				} catch {
-					// Preview failed to initialise; saved content is intact.
-				}
-			} );
-		}
 
 		showMetaboxLoading( container );
 
@@ -295,11 +301,29 @@
 			}
 
 			if ( ! result.timedOut && result.status === 'processed' ) {
-				embedPlayer();
+				embedPreviewPlayer( container, isCancelled, {
+					projectId,
+					contentId,
+					previewToken,
+				} );
 			} else {
 				showMetaboxMessage( container, result );
 			}
 		} );
+	}
+
+	/**
+	 * Whether a Magic Embed (client-side) job has finished; mirrors hasPlayerContent().
+	 *
+	 * @param {Object} meta Post meta from `wp/v2`.
+	 *
+	 * @return {boolean} True once the job has written the project ID.
+	 */
+	function isMagicEmbed( meta ) {
+		return (
+			meta.beyondwords_integration_method === 'client-side' &&
+			Boolean( meta.beyondwords_project_id )
+		);
 	}
 
 	/**
@@ -360,12 +384,15 @@
 					.then( function ( data ) {
 						meta = ( data && data.meta ) || {};
 
-						// The job writes the content ID before the preview token, so wait for it to end.
+						// Wait for the job to end, so the embed gets its final meta.
 						if ( data && data.beyondwords_generation_pending ) {
 							return { status: 'queued' };
 						}
 
-						if ( meta.beyondwords_content_id ) {
+						if (
+							meta.beyondwords_content_id ||
+							isMagicEmbed( meta )
+						) {
 							return { status: 'found' };
 						}
 
@@ -391,6 +418,18 @@
 				return;
 			}
 
+			container.removeAttribute( 'data-await-content' );
+
+			// Magic Embed has no content ID to poll; it plays by source ID straight away.
+			if ( ! meta.beyondwords_content_id ) {
+				embedPreviewPlayer( container, isCancelled, {
+					projectId: meta.beyondwords_project_id,
+					sourceId: postId,
+					previewToken: meta.beyondwords_preview_token || '',
+				} );
+				return;
+			}
+
 			container.setAttribute(
 				'data-content-id',
 				meta.beyondwords_content_id
@@ -405,8 +444,6 @@
 					meta.beyondwords_project_id
 				);
 			}
-			container.removeAttribute( 'data-await-content' );
-
 			setContentIdField( meta.beyondwords_content_id );
 
 			// Poll for `processed`, else the player 404s and the CDN caches it.

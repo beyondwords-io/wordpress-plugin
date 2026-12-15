@@ -328,6 +328,52 @@ context( 'Classic Editor: Content ID across resaves', () => {
 					} );
 				} );
 
+				it( `${ postType.name }: a Magic Embed job embeds the player by source ID`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: vip magic embed ${ postType.slug }`,
+						status: 'draft',
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						cy.task( 'setPostMeta', {
+							postId,
+							metaKey: 'beyondwords_integration_method',
+							metaValue: 'client-side',
+						} );
+						cy.stubPlayerSdk();
+
+						editPost( postId );
+						save( true );
+						expectScheduled( postId, true );
+
+						// The stub attaches on cy.visit(), not on the publish redirect.
+						editPost( postId );
+						cy.get( '#beyondwords-metabox-player' )
+							.should( 'have.attr', 'data-await-content', '1' )
+							.and( 'contain', 'Generating' );
+
+						cy.task( 'runAudioGeneration' );
+
+						// No content ID is written, so the meta poll embeds straight away.
+						cy.window()
+							.its( '__beyondwordsPlayerCalls', {
+								timeout: JOB_TIMEOUT,
+							} )
+							.should( 'have.length', 1 )
+							.its( 0 )
+							.should( 'include', {
+								sourceId: String( postId ),
+							} );
+						expectContentId( postId, '' );
+						cy.get( '#beyondwords-metabox-player .spinner' ).should(
+							'not.exist'
+						);
+						cy.get( '#beyondwords-metabox-player' ).should(
+							'not.contain',
+							'No content was generated'
+						);
+					} );
+				} );
+
 				it( `${ postType.name }: resave before the metabox sees the job's Content ID keeps it`, () => {
 					cy.createTestPost( {
 						title: `Cypress Test: vip race ${ postType.slug }`,

@@ -569,7 +569,6 @@ class Sync {
 
 		if ( $project_id && ! empty( $response['id'] ) ) {
 			update_post_meta( $post_id, 'beyondwords_project_id', $project_id );
-			update_post_meta( $post_id, 'beyondwords_content_id', $response['id'] );
 
 			// Deliberately don't copy `language`/`body_voice_id` back: those keys hold
 			// explicit editor choices, and echoing the API-resolved project defaults
@@ -583,6 +582,9 @@ class Sync {
 					update_post_meta( $post_id, $meta_key, $response[ $api_key ] );
 				}
 			}
+
+			// Last, so an editor that reads the ID mid-job also reads its preview token.
+			update_post_meta( $post_id, 'beyondwords_content_id', $response['id'] );
 		}
 
 		return $response;
