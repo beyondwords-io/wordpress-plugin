@@ -101,7 +101,7 @@ The remaining checks are separate jobs in the same workflow:
 
 - `lint-js`: ESLint over `src` via `npm run lint:js`, after asserting that
 prettier resolves to wp-prettier
-- `jest-tests`: Jest unit tests via `npm run test:unit`
+- `unit-tests`: Vitest unit tests via `npm run test:unit`
 - `phpunit-tests`: PHPUnit across a PHP 8.0 / 8.5 matrix, followed by
 `composer test:coverage-check`
 - `plugin-check`: the WordPress plugin-check action, run against the built
