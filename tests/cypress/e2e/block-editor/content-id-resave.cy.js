@@ -96,22 +96,6 @@ const expectScheduled = ( postId, scheduled ) => {
 	);
 };
 
-// A stand-in SDK, so embeds can be asserted without loading the real player.
-const stubPlayerSdk = () => {
-	cy.on( 'window:before:load', ( win ) => {
-		win.__beyondwordsPlayerCalls = [];
-		win.BeyondWords = {
-			Player: class {
-				constructor( params ) {
-					win.__beyondwordsPlayerCalls.push( params );
-				}
-
-				destroy() {}
-			},
-		};
-	} );
-};
-
 const expectGenerating = ( panel ) => {
 	cy.get( `${ panel } .beyondwords-player-loading` ).should(
 		'contain',
@@ -346,7 +330,7 @@ context( 'Block Editor: Content ID across resaves', () => {
 						status: 'draft',
 						postType: postType.slug,
 					} ).then( ( postId ) => {
-						stubPlayerSdk();
+						cy.stubPlayerSdk();
 						cy.intercept(
 							'GET',
 							'**/beyondwords/v1/projects/*/content/*',
@@ -400,7 +384,7 @@ context( 'Block Editor: Content ID across resaves', () => {
 						status: 'draft',
 						postType: postType.slug,
 					} ).then( ( postId ) => {
-						stubPlayerSdk();
+						cy.stubPlayerSdk();
 						cy.intercept(
 							'GET',
 							'**/beyondwords/v1/projects/*/content/*',
@@ -461,7 +445,7 @@ context( 'Block Editor: Content ID across resaves', () => {
 						status: 'draft',
 						postType: postType.slug,
 					} ).then( ( postId ) => {
-						stubPlayerSdk();
+						cy.stubPlayerSdk();
 
 						editPost( postId );
 						publish();

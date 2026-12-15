@@ -68,6 +68,9 @@ const plantContentId = ( postId, contentId ) =>
 const editPost = ( postId ) =>
 	cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
 
+// The metabox polls every 3 seconds, after a job that wp-cli takes seconds to run.
+const JOB_TIMEOUT = 20000;
+
 context( 'Classic Editor: Content ID across resaves', () => {
 	before( () => {
 		cy.task( 'activatePlugin', 'classic-editor' );
@@ -264,6 +267,64 @@ context( 'Classic Editor: Content ID across resaves', () => {
 						save( false );
 						expectContentId( postId, createdId() );
 						expectField( createdId() );
+					} );
+				} );
+
+				it( `${ postType.name }: shows Generating… while the job is queued and processing, then embeds the player`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: vip generating ${ postType.slug }`,
+						status: 'draft',
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						cy.stubPlayerSdk();
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/*',
+							{ statusCode: 200, body: { status: 'processing' } }
+						).as( 'processing' );
+
+						editPost( postId );
+						save( true );
+						expectScheduled( postId, true );
+						expectContentId( postId, '' );
+
+						// The stub attaches on cy.visit(), not on the publish redirect.
+						editPost( postId );
+						cy.get( '#beyondwords-metabox-player' )
+							.should( 'have.attr', 'data-await-content', '1' )
+							.and( 'contain', 'Generating' );
+
+						cy.task( 'runAudioGeneration' );
+						expectContentId( postId, createdId() );
+
+						// No reload: the meta poll finds the ID and hands off to the status poll.
+						cy.wait( '@processing', { timeout: JOB_TIMEOUT } );
+						cy.get( '#beyondwords-metabox-player' )
+							.should(
+								'have.attr',
+								'data-content-id',
+								createdId()
+							)
+							.and( 'contain', 'Generating' );
+						cy.window()
+							.its( '__beyondwordsPlayerCalls' )
+							.should( 'have.length', 0 );
+
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/*',
+							{ statusCode: 200, body: { status: 'processed' } }
+						).as( 'processed' );
+						cy.wait( '@processed', { timeout: 15000 } );
+
+						cy.window()
+							.its( '__beyondwordsPlayerCalls' )
+							.should( 'have.length', 1 )
+							.its( 0 )
+							.should( 'include', { contentId: createdId() } );
+						cy.get( '#beyondwords-metabox-player .spinner' ).should(
+							'not.exist'
+						);
 					} );
 				} );
 
