@@ -1,4 +1,7 @@
-/* global describe, it, expect, jest, beforeEach */
+/**
+ * External dependencies
+ */
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /**
  * WordPress dependencies
@@ -11,9 +14,9 @@ import { applyFilters, doAction } from '@wordpress/hooks';
 import { uneditedServerMetaKeys } from './index';
 
 const mockEditor = { current: {}, edited: {} };
-const mockEditPost = jest.fn();
+const mockEditPost = vi.fn();
 
-jest.mock( '@wordpress/data', () => ( {
+vi.mock( '@wordpress/data', () => ( {
 	select: () => ( {
 		getCurrentPost: () => ( { meta: mockEditor.current } ),
 		getEditedPostAttribute: () => mockEditor.edited,
