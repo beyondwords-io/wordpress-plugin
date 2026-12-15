@@ -51,5 +51,11 @@ class PluginTest extends TestCase
             has_action('admin_enqueue_scripts') !== false,
             'Should register admin scripts when API connection is valid'
         );
+
+        $this->assertSame(
+            10,
+            has_action('rest_api_init', [\BeyondWords\Rest\ContentController::class, 'register_routes']),
+            'Should register the content REST route when API connection is valid'
+        );
     }
 }

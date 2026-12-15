@@ -29,6 +29,7 @@ src/
     components/    {feature}/             — reusable PHP+JS UI bits, consumed by both editor types
   player/          class-{name}.php       — front-end player + renderer/{base,amp,javascript}
   post/            class-{name}.php       — pure post-domain utilities (Sync, Meta, Head, Content)
+  rest/            class-{name}-controller.php — REST routes shared by more than one feature
   settings/        class-{name}.php       — plugin settings page + REST endpoints
   site-health/     class-{name}.php       — Site Health debug panel
   index.js         build entry that requires each block-editor page + each component
@@ -382,11 +383,11 @@ If you add a new place the version needs to appear, update [scripts/bump-version
 
 Outstanding items surfaced by the 2026-02-02 REST API debug log analysis. Resolved items have been deleted — the regression tests that cover them are the source of truth (e.g. `CoreTest::on_add_or_update_post_skips_meta_box_loader_request`, `CoreTest::generate_audio_for_post_recovers_from404`).
 
-### Inspect panel REST endpoint accepts garbage content IDs
+### Content REST endpoint accepts garbage content IDs
 
-**Where:** [src/post/inspect-panel/class-inspect-panel.php](src/post/inspect-panel/class-inspect-panel.php) — `InspectPanel::rest_api_response()`
+**Where:** [src/rest/class-content-controller.php](src/rest/class-content-controller.php) — `ContentController::register_routes()`
 
-The endpoint validates that `project_id` is numeric and `beyondwords_id` is non-empty, but does **not** validate the format of `beyondwords_id`. Garbage values (e.g. `nofewngoowg`) flow through to `BeyondWords\Api\Client::get_content()` and trigger an avoidable 404. Add a UUID-format check before the API call.
+The route's arg schema only checks that `beyondwordsId` matches `[a-zA-Z0-9-]+`. Garbage values (e.g. `nofewngoowg`) flow through to `BeyondWords\Api\Client::get_content()` and trigger an avoidable 404. Tighten the format check before the API call — not to UUIDs alone, because the route also takes source IDs.
 
 Reproducer:
 

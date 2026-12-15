@@ -31,7 +31,6 @@ class InspectPanel {
 	 */
 	public static function init() {
 		add_action( 'add_meta_boxes', [ self::class, 'add_meta_box_callback'] );
-		add_action( 'rest_api_init', [ self::class, 'rest_api_init_callback'] );
 
 		add_filter( 'default_hidden_meta_boxes', [ self::class, 'hide_meta_box'] );
 
@@ -308,99 +307,5 @@ class InspectPanel {
 		}
 
 		return $post_id;
-	}
-
-	/**
-	 * Register REST API routes.
-	 *
-	 * @since 6.0.0 Make static.
-	 **/
-	public static function rest_api_init_callback() {
-		register_rest_route(
-			'beyondwords/v1',
-			'/projects/(?P<projectId>[0-9]+)/content/(?P<beyondwordsId>[a-zA-Z0-9\-]+)',
-			[ // phpcs:ignore Generic.Files.LineLength.TooLong
-			'methods'             => \WP_REST_Server::READABLE,
-			'callback'            => [ self::class, 'rest_api_response'],
-			'permission_callback' => fn() => current_user_can( 'edit_posts' ),
-			]
-		);
-	}
-
-	/**
-	 * Fetches a content object from the BeyondWords REST API.
-	 *
-	 * @since 6.0.0 Make static.
-	 *
-	 * @param \WP_REST_Request $request The REST request object.
-	 *
-	 * @return \WP_REST_Response
-	 **/
-	public static function rest_api_response( \WP_REST_Request $request ) {
-		$project_id     = $request['projectId'] ?? '';
-		$beyondwords_id = $request['beyondwordsId'] ?? ''; // Can be either contentId or sourceId
-
-		if ( ! is_numeric( $project_id ) ) {
-			return rest_ensure_response(
-				new \WP_Error(
-					400,
-					__( 'Invalid Project ID', 'speechkit' ),
-					[ 'projectId' => $project_id]
-				)
-			);
-		}
-
-		if ( empty( $beyondwords_id ) ) {
-			return rest_ensure_response(
-				new \WP_Error(
-					400,
-					__( 'Invalid Content ID', 'speechkit' ),
-					[ 'beyondwordsId' => $beyondwords_id]
-				)
-			);
-		}
-
-		$response = \BeyondWords\Api\Client::get_content( $beyondwords_id, $project_id );
-
-		if ( is_wp_error( $response ) ) {
-			return rest_ensure_response(
-				new \WP_Error(
-					500,
-					__( 'Could not connect to BeyondWords API', 'speechkit' ),
-					$response->get_error_data()
-				)
-			);
-		}
-
-		$code = wp_remote_retrieve_response_code( $response );
-		$body = wp_remote_retrieve_body( $response );
-
-		if ( $code < 200 || $code >= 300 ) {
-			return rest_ensure_response(
-				new \WP_Error(
-					$code,
-					/* translators: %d is replaced with the error code. */
-					sprintf( __( 'BeyondWords REST API returned error code %d', 'speechkit' ), $code ),
-					[
-						'body' => $body,
-					]
-				)
-			);
-		}
-
-		$data = json_decode( $body, true );
-
-		if ( ! is_array( $data ) ) {
-			return rest_ensure_response(
-				new \WP_Error(
-					500,
-					__( 'Invalid response from BeyondWords API', 'speechkit' )
-				)
-			);
-		}
-
-		$data['project_id'] = $project_id;
-
-		return rest_ensure_response( $data );
 	}
 }

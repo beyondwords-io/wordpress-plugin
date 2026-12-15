@@ -51,6 +51,8 @@ class Plugin {
 			return;
 		}
 
+		\BeyondWords\Rest\ContentController::init();
+
 		\BeyondWords\Editor\Block\Assets::init();
 
 		\BeyondWords\PostsList\Column::init();
