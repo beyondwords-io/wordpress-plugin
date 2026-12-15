@@ -6,7 +6,7 @@ Tags: text-to-speech, tts, audio, AI, voice cloning
 Stable tag: 7.2.0
 Requires at least: 6.6
 Requires PHP: 8.0
-Tested up to: 7.1
+Tested up to: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,10 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 = 7.2.1 =
 
 Release date: TBC
+
+**Compatibility**
+
+* [#PR](https://github.com/beyondwords-io/wordpress-plugin/pull/PR) Tested up to WordPress 7.2.
 
 **Codebase Enhancements**
 
