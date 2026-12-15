@@ -30,7 +30,7 @@
     "@wordpress/plugins": "^8.0.0",
     "@wordpress/prettier-config": "^5.0.0",
     "@wordpress/scripts": "^37.0.0",
-    "cypress": "^16.2.0",
+    "cypress": "^16.3.0",
     "cypress-fail-fast": "^8.2.0",
     "cypress-map": "^1.57.1",
     "cypress-multi-reporters": "^2.0.5",

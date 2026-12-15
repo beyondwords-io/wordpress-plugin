@@ -512,7 +512,7 @@ jobs:
           wp --info
 
       - name: Download WordPress
-        run: wp core download --version=7.1
+        run: wp core download --version=7.2
 
       - name: Create `wp-config.php` file
         run: wp config create
