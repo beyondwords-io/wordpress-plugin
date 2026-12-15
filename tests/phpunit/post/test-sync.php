@@ -2073,6 +2073,26 @@ class SyncTest extends TestCase
 
     /**
      * @test
+     */
+    public function remove_unschedules_pending_generate_audio_event()
+    {
+        $postId = self::factory()->post->create([
+            'post_status' => 'publish',
+        ]);
+
+        wp_schedule_single_event(time(), Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        update_post_meta($postId, 'beyondwords_delete_content', '1');
+
+        Sync::on_add_or_update_post($postId);
+
+        // Else the queued job reads the cleared flag as unset and Preselect recreates the audio.
+        $this->assertFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
      * @group delete
      */
     public function on_delete_post_unschedules_pending_generate_audio_event()

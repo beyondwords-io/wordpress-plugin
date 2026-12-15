@@ -821,6 +821,7 @@ class Sync {
 		}
 
 		if ( '1' === get_post_meta( $post_id, 'beyondwords_delete_content', true ) ) {
+			self::unschedule_audio_generation( $post_id );
 			self::delete_audio_for_post( $post_id );
 			\BeyondWords\Post\Meta::remove_all_beyondwords_metadata( $post_id );
 			return false;
