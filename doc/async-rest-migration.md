@@ -56,8 +56,6 @@ returns immediately: [src/post/class-sync.php](../src/post/class-sync.php).
   `beyondwords_preview_token` exactly as the synchronous path does. Language and
   voice meta are deliberately not copied back from the response: those keys hold
   explicit editor choices. No webhook/poll needed.
-- An untouched Preselect leaves `beyondwords_generate_audio` unset, which only
-  resolves during a REST save, so queuing the job stores the resolved `1`.
 - Error meta is written when the job runs (≈1 cron tick later) rather than
   inline, so the editor surfaces an API error on its next load.
 
@@ -114,7 +112,9 @@ deletes inline.
 - Both handlers first call `unschedule_audio_generation()` to drop any pending
   generate event for the post.
 - The save-time "delete content" branch in `Sync::on_add_or_update_post()`
-  (`beyondwords_delete_content` meta) still deletes synchronously.
+  (`beyondwords_delete_content` meta) still deletes synchronously, and also
+  drops a pending generate event: the job would read the wiped flag as unset
+  and let Preselect recreate the audio.
 
 ### Bulk generation
 
