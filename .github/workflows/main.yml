@@ -9,6 +9,8 @@ on:
   pull_request:
     branches:
       - main
+    # `labeled` so adding `e2e:full` starts a run with the PHP 8.0 leg.
+    types: [opened, synchronize, reopened, labeled]
 
 # Cancel superseded PR runs; do not interrupt in-progress main/tag deploys.
 concurrency:
@@ -426,24 +428,77 @@ jobs:
         uses: actions/deploy-pages@v5
 
   # ######################################
+  # E2E scope
+  # ######################################
+  # PRs skip Cypress when no file affects the e2e run, and run PHP 8.0 only
+  # with the `e2e:full` label. Pushes to main and tags always run everything.
+  e2e-scope:
+    name: E2E scope
+    runs-on: ubuntu-22.04
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - id: scope
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'e2e:full') }}
+        run: |
+          if [ "$IS_PR" != "true" ] || [ "$FULL_LABEL" = "true" ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"php-version":["8.5","8.0"]}' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'matrix={"php-version":["8.5"]}' >> "$GITHUB_OUTPUT"
+
+          # Files that can't change e2e behaviour; anything unlisted runs e2e.
+          no_e2e=(
+            '^doc/'
+            '^tests/phpunit/'
+            '^\.claude/'
+            '^\.vscode/'
+            '^\.wordpress-org/'
+            '^\.github/ISSUE_TEMPLATE/'
+            '^\.github/scripts/'
+            '^\.github/copilot-instructions\.md$'
+            '^(README|AGENTS|CLAUDE|CODE_OF_CONDUCT|SECURITY)\.md$'
+            '^(readme|changelog|LICENSE)\.txt$'
+            '^(phpunit\.xml|\.phpcs\.xml|grumphp\.yml)$'
+            '^(vitest|eslint)\.config\.mjs$'
+            '^\.wp-env'
+            '^cypress\.env\.json\.example$'
+            '\.test\.js$'
+          )
+          pattern=$(IFS='|'; echo "${no_e2e[*]}")
+
+          # HEAD is the PR merge commit, so its first parent is the base branch tip.
+          relevant=$(git diff --name-only HEAD^1 HEAD | grep -vE "$pattern" || true)
+          echo "Files that need e2e:"
+          echo "${relevant:-(none)}"
+          if [ -n "$relevant" ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  # ######################################
   # Cypress Tests
   # ######################################
   cypress-tests:
     name: Cypress - PHP ${{ matrix.php-version }}
-    runs-on: ${{ matrix.operating-system }}
-    needs: [plugin-check, phpunit-tests]
-    # Only run on "main" branch and tags/branches starting with "v*"
-    # if: success() && (github.ref == 'refs/heads/main' || startsWith(github.event.ref, 'refs/tags/v') || startsWith(github.event.ref, 'refs/heads/v'))
+    runs-on: ubuntu-22.04
+    needs: [plugin-check, phpunit-tests, e2e-scope]
+    if: needs.e2e-scope.outputs.run == 'true'
 
     strategy:
       # don't fail the entire matrix on failure
       fail-fast: false
-      matrix:
-        php-version: ['8.5']
-        operating-system: ['ubuntu-22.04']
-        include:
-        - php-version: '8.0'
-          operating-system: ['ubuntu-22.04']
+      matrix: ${{ fromJSON(needs.e2e-scope.outputs.matrix) }}
 
     env:
       DB_HOST: 127.0.0.1
