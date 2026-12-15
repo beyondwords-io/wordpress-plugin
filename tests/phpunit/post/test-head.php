@@ -233,7 +233,7 @@ class HeadTest extends TestCase
     {
         $maliciousTitle = '<script>alert("xss")</script>';
 
-        // WP 7.2's kses drops <script> contents on save, leaving no title to escape.
+        // Save as an unfiltered_html user would, so the raw payload reaches add_meta_tags().
         kses_remove_filters();
         wp_update_post([
             'ID' => $this->postId,
