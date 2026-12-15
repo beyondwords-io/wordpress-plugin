@@ -97,15 +97,32 @@ queues the job returns the flag in its response, so the play-audio panel (and
 the sidebar Preview panel) shows "Generating…" straight after publish, and on
 any load while the job is pending.
 
-`useAwaitGeneration()` then polls the post over `wp/v2` until the job ends and
+`GenerationWatcher` then polls the post over `wp/v2` until the job ends and
 puts what it wrote into the store with `receiveEntityRecords()`, which doesn't
-mark the post dirty. A pending meta edit would hide the new values, so it also
-refreshes the server-written keys the author hasn't changed, by the same test
-as [Saves from a stale editor](#saves-from-a-stale-editor). The existing `useBeyondWordsPlayer()`
-path takes over from there and still waits for `processed` before embedding, so
-no 404 is CDN-cached. A job that ends without an ID shows "Generation failed."
-(plus the error notice) or "No content was generated."; running out of time
-shows "Generation is taking longer than expected."
+mark the post dirty. It is registered as a plugin that renders nothing, so one
+poll runs whichever panels are open, and keeps how the wait went in the
+`beyondwords/generation` store for the panels to read. It also re-applies the
+server-written keys as an `undoIgnore` edit: a value equal to the saved one
+leaves the post clean, a pending meta edit no longer hides the new values, and a
+collaborative editing session hears of them. Keys the author has edited are left
+alone, by the same test as [Saves from a stale editor](#saves-from-a-stale-editor).
+A response fetched while a save was in flight, or before one finished, may
+predate what the save wrote, so it counts as `queued` and the poll goes on.
+
+The existing `useBeyondWordsPlayer()` path takes over from there and still waits
+for `processed` before embedding, so no 404 is CDN-cached. A job that ends
+without an ID shows "Generation failed." (plus the error notice) or "No content
+was generated."; a poll that breaks shows "Could not check on the audio.".
+
+Cron on VIP can lag behind a busy queue, so after 2 minutes the poll backs off
+(×1.5 a tick, up to 30 seconds) and says "Generation is taking longer than
+expected." beside the spinner. It gives up after 15 minutes of visible time.
+
+It polls rather than using a resolver: `getEntityRecord()` with `_fields`
+short-circuits once the post is in the store, and a full refetch renders the
+whole post on the server every tick. Heartbeat runs every 15 to 60 seconds, and
+less often in a background tab, which is too slow for a panel the author is
+watching.
 
 #### Classic editor
 
@@ -120,8 +137,8 @@ the block editor.
 #### Both editors
 
 Both read the same flag and reuse `pollContentStatus()` by reporting `queued`
-(already a non-terminal status) until the job ends, inheriting the time budget
-and hidden-tab handling. Gating on a pending job matters: a post with nothing
+(already a non-terminal status) until the job ends, inheriting its hidden-tab
+handling. The classic editor keeps the default 2-minute budget. Gating on a pending job matters: a post with nothing
 queued has no audio coming, so a spinner there would never resolve.
 
 ### Saves from a stale editor

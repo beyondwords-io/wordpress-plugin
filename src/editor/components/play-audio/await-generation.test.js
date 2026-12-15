@@ -1,15 +1,30 @@
-/* global describe, it, expect, jest */
+/* global describe, it, expect, jest, beforeEach, afterEach */
+
+/**
+ * WordPress dependencies
+ */
+import apiFetch from '@wordpress/api-fetch';
+import {
+	createReduxStore,
+	createRegistry,
+	RegistryProvider,
+} from '@wordpress/data';
+import { createRoot, flushSync } from '@wordpress/element';
 
 /**
  * Internal dependencies
  */
 import {
 	GENERATION_PENDING_FIELD,
+	GenerationWatcher,
 	generationStatus,
 	pollGeneration,
 	receiveGeneratedPost,
 	selectIsAwaitingGeneration,
 } from './await-generation';
+import { store as generationStore } from './store';
+
+jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
 const ID = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
 
@@ -148,6 +163,35 @@ describe( 'pollGeneration', () => {
 		expect( result.timedOut ).toBe( true );
 	} );
 
+	it( 'discards a response that a save overtook, and polls again', async () => {
+		const savedPost = jest
+			.fn()
+			.mockReturnValueOnce( queuedPost )
+			.mockReturnValue( { ...queuedPost } );
+		const fetchPost = jest.fn().mockResolvedValue( generatedPost );
+
+		const result = await pollGeneration( {
+			fetchPost,
+			savedPost,
+			intervalMs: 1,
+		} );
+
+		expect( fetchPost ).toHaveBeenCalledTimes( 2 );
+		expect( result.status ).toBe( 'found' );
+	} );
+
+	it( 'discards a response fetched while the post was saving', async () => {
+		const savedPost = jest
+			.fn()
+			.mockReturnValueOnce( null )
+			.mockReturnValue( queuedPost );
+		const fetchPost = jest.fn().mockResolvedValue( generatedPost );
+
+		await pollGeneration( { fetchPost, savedPost, intervalMs: 1 } );
+
+		expect( fetchPost ).toHaveBeenCalledTimes( 2 );
+	} );
+
 	it( 'stops when aborted', async () => {
 		const controller = new AbortController();
 		const fetchPost = jest.fn().mockImplementation( async () => {
@@ -190,7 +234,7 @@ describe( 'receiveGeneratedPost', () => {
 		};
 	}
 
-	it( 'receives the post without editing it', () => {
+	it( 'receives the post and re-applies the server-written meta as an edit', () => {
 		const registry = fakeRegistry( queuedPost.meta );
 
 		receiveGeneratedPost( registry, generatedPost );
@@ -200,7 +244,10 @@ describe( 'receiveGeneratedPost', () => {
 			'post',
 			[ generatedPost ]
 		);
-		expect( registry.editPost ).not.toHaveBeenCalled();
+		expect( registry.editPost ).toHaveBeenCalledWith(
+			{ meta: generatedPost.meta },
+			{ undoIgnore: true }
+		);
 	} );
 
 	it( 'refreshes server-written meta in a pending meta edit, keeping the author’s changes', () => {
@@ -229,5 +276,190 @@ describe( 'receiveGeneratedPost', () => {
 			},
 			{ undoIgnore: true }
 		);
+	} );
+} );
+
+describe( 'GenerationWatcher', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		flushSync( () => root.unmount() );
+	} );
+
+	/**
+	 * A registry with stand-in editor and core stores around one post.
+	 *
+	 * @param {Object}  post                  The post as last saved.
+	 * @param {Object}  options               Options.
+	 * @param {boolean} options.receiveThrows Whether receiving a record throws.
+	 * @return {Object} The registry.
+	 */
+	function fakeEditor( post, { receiveThrows = false } = {} ) {
+		const registry = createRegistry();
+
+		registry.register(
+			createReduxStore( 'core/editor', {
+				reducer: ( state = { post, edits: {} }, action ) => {
+					if ( action.type === 'RECEIVE' ) {
+						return {
+							...state,
+							post: { ...state.post, ...action.post },
+						};
+					}
+					if ( action.type === 'EDIT' ) {
+						return {
+							...state,
+							edits: { ...state.edits, ...action.edits },
+						};
+					}
+					return state;
+				},
+				selectors: {
+					getCurrentPost: ( state ) => state.post,
+					getCurrentPostId: ( state ) => state.post.id,
+					getCurrentPostType: () => 'post',
+					getCurrentPostAttribute: ( state, key ) =>
+						state.post[ key ],
+					getEditedPostAttribute: ( state, key ) =>
+						( key in state.edits ? state.edits : state.post )[
+							key
+						],
+					getPostEdits: ( state ) => state.edits,
+					isSavingPost: () => false,
+				},
+				actions: {
+					editPost: ( edits ) => ( { type: 'EDIT', edits } ),
+					receive: ( record ) => ( {
+						type: 'RECEIVE',
+						post: record,
+					} ),
+				},
+			} )
+		);
+
+		registry.register(
+			createReduxStore( 'core', {
+				reducer: ( state = {} ) => state,
+				selectors: {
+					getEntityConfig: () => ( { baseURL: '/wp/v2/posts' } ),
+				},
+				actions: {
+					receiveEntityRecords:
+						( kind, name, [ record ] ) =>
+						( { registry: { dispatch } } ) => {
+							if ( receiveThrows ) {
+								throw new Error( 'Nope' );
+							}
+							dispatch( 'core/editor' ).receive( record );
+						},
+				},
+			} )
+		);
+
+		registry.register( generationStore );
+
+		return registry;
+	}
+
+	/**
+	 * Render the watcher, then let its poll settle.
+	 *
+	 * @param {Object} registry The registry to render it in.
+	 */
+	async function renderWatcher( registry ) {
+		flushSync( () =>
+			root.render(
+				<RegistryProvider value={ registry }>
+					<GenerationWatcher />
+				</RegistryProvider>
+			)
+		);
+		await settle();
+	}
+
+	// Lets the poll's promises and any re-render they schedule run.
+	const settle = async () => {
+		for ( let i = 0; i < 5; i++ ) {
+			await new Promise( ( resolve ) => setTimeout( resolve ) );
+		}
+	};
+
+	const pendingPost = {
+		...queuedPost,
+		status: 'publish',
+		modified_gmt: '2026-12-15T10:00:00',
+	};
+
+	it( 'puts a finished job into the store and records how it ended', async () => {
+		apiFetch.mockResolvedValue( generatedPost );
+		const registry = fakeEditor( pendingPost );
+
+		await renderWatcher( registry );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toBe(
+			`/wp/v2/posts/1?context=edit&_fields=id,meta,${ GENERATION_PENDING_FIELD }`
+		);
+		expect(
+			registry.select( 'core/editor' ).getCurrentPost().meta
+		).toEqual( generatedPost.meta );
+		expect(
+			registry.select( generationStore ).getGenerationResult()
+		).toEqual( { status: 'found', timedOut: false, failed: false } );
+	} );
+
+	it( 'marks the wait as failed when the post cannot be received', async () => {
+		apiFetch.mockResolvedValue( generatedPost );
+		const registry = fakeEditor( pendingPost, { receiveThrows: true } );
+
+		await renderWatcher( registry );
+
+		expect(
+			registry.select( generationStore ).getGenerationResult()
+		).toMatchObject( { failed: true } );
+	} );
+
+	it( 'does not poll when nothing is pending', async () => {
+		const registry = fakeEditor( {
+			...pendingPost,
+			[ GENERATION_PENDING_FIELD ]: false,
+		} );
+
+		await renderWatcher( registry );
+
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'starts afresh when a save queues another job', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			id: 1,
+			meta: {},
+			[ GENERATION_PENDING_FIELD ]: false,
+		} );
+		const registry = fakeEditor( pendingPost );
+
+		await renderWatcher( registry );
+		expect(
+			registry.select( generationStore ).getGenerationResult()
+		).toMatchObject( { status: 'skipped' } );
+
+		apiFetch.mockResolvedValueOnce( generatedPost );
+		registry.dispatch( 'core/editor' ).receive( {
+			[ GENERATION_PENDING_FIELD ]: true,
+			modified_gmt: '2026-12-15T10:05:00',
+		} );
+		await settle();
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		expect(
+			registry.select( generationStore ).getGenerationResult()
+		).toEqual( { status: 'found', timedOut: false, failed: false } );
 	} );
 } );

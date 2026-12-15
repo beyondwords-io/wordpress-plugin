@@ -5,7 +5,7 @@ import { addAction, addFilter } from '@wordpress/hooks';
 import { dispatch, select } from '@wordpress/data';
 
 // Written by the server after the editor loads; see doc/async-rest-migration.md.
-const SERVER_WRITTEN_META_KEYS = [
+export const SERVER_WRITTEN_META_KEYS = [
 	'beyondwords_content_id',
 	'beyondwords_project_id',
 	'beyondwords_preview_token',

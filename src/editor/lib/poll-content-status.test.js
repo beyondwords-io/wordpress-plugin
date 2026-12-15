@@ -63,6 +63,71 @@ describe( 'pollContentStatus', () => {
 		expect( fetchStatus ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	describe( 'backing off', () => {
+		/**
+		 * Poll through `n` queued responses, recording each delay slept.
+		 *
+		 * @param {number} n       Queued responses before `processed`.
+		 * @param {Object} options pollContentStatus() options.
+		 * @return {Promise<number[]>} The delays, in order.
+		 */
+		async function delaysFor( n, options ) {
+			const setTimeoutSpy = jest.spyOn( global, 'setTimeout' );
+			const fetchStatus = jest.fn();
+			for ( let i = 0; i < n; i++ ) {
+				fetchStatus.mockResolvedValueOnce( { status: 'queued' } );
+			}
+			fetchStatus.mockResolvedValue( { status: 'processed' } );
+
+			await pollContentStatus( {
+				fetchStatus,
+				intervalMs: 1,
+				...options,
+			} );
+
+			const delays = setTimeoutSpy.mock.calls.map( ( [ , ms ] ) => ms );
+			setTimeoutSpy.mockRestore();
+			return delays;
+		}
+
+		it( 'keeps the interval until the given visible time has passed', async () => {
+			const onBackoff = jest.fn();
+
+			await expect(
+				delaysFor( 3, { backoffAfterMs: 60000, onBackoff } )
+			).resolves.toEqual( [ 1, 1, 1 ] );
+			expect( onBackoff ).not.toHaveBeenCalled();
+		} );
+
+		it( 'then grows the interval up to the cap, saying so once', async () => {
+			const onBackoff = jest.fn();
+
+			await expect(
+				delaysFor( 5, {
+					backoffAfterMs: 0,
+					maxIntervalMs: 4,
+					onBackoff,
+				} )
+			).resolves.toEqual( [ 1.5, 2.25, 3.375, 4, 4 ] );
+			expect( onBackoff ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'does not back off while the tab is hidden', async () => {
+			let hiddenChecks = 0;
+			const onBackoff = jest.fn();
+
+			await expect(
+				delaysFor( 1, {
+					backoffAfterMs: 0,
+					maxIntervalMs: 4,
+					onBackoff,
+					isHidden: () => ++hiddenChecks <= 2,
+				} )
+			).resolves.toEqual( [ 1, 1, 1.5 ] );
+			expect( onBackoff ).toHaveBeenCalledTimes( 1 );
+		} );
+	} );
+
 	it( 'rejects with an AbortError when aborted', async () => {
 		const controller = new AbortController();
 		const fetchStatus = jest.fn().mockImplementation( async () => {

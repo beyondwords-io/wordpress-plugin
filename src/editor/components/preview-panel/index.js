@@ -11,6 +11,7 @@ import { useSelect } from '@wordpress/data';
 import ErrorNotice from '../error-notice';
 import PlayAudio from '../play-audio';
 import { selectIsAwaitingGeneration } from '../play-audio/await-generation';
+import { store as generationStore } from '../play-audio/store';
 
 /**
  * Whether the post has audio/video ready to preview.
@@ -50,7 +51,8 @@ export function PreviewPanel() {
 		( select ) =>
 			hasGeneratedContent( select ) ||
 			hasError( select ) ||
-			selectIsAwaitingGeneration( select ),
+			selectIsAwaitingGeneration( select ) ||
+			Boolean( select( generationStore ).getGenerationResult() ),
 		[]
 	);
 

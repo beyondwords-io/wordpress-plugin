@@ -358,6 +358,67 @@ context( 'Block Editor: Content ID across resaves', () => {
 					} );
 				} );
 
+				it( `${ postType.name }: a job that ends while the sidebar is closed is shown when it reopens`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: block vip closed sidebar ${ postType.slug }`,
+						status: 'draft',
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						stubPlayerSdk();
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/*',
+							{ statusCode: 200, body: { status: 'processed' } }
+						);
+
+						editPost( postId );
+						publish();
+						cy.openBeyondwordsEditorPanel();
+						expectGenerating( '.beyondwords-sidebar' );
+
+						cy.window().then( ( win ) =>
+							win.wp.data
+								.dispatch( 'core/edit-post' )
+								.closeGeneralSidebar()
+						);
+						cy.get( '.beyondwords-sidebar' ).should( 'not.exist' );
+
+						cy.task( 'runAudioGeneration' );
+
+						// No panel is mounted, so only the headless watcher can load the ID.
+						cy.window( { timeout: JOB_TIMEOUT } ).should(
+							( win ) => {
+								expect(
+									editorMeta( win ).beyondwords_content_id
+								).to.equal( createdId() );
+							}
+						);
+						cy.window()
+							.its( '__beyondwordsPlayerCalls' )
+							.should( 'have.length', 0 );
+
+						cy.window().then( ( win ) =>
+							win.wp.data
+								.dispatch( 'core/edit-post' )
+								.openGeneralSidebar( 'edit-post/document' )
+						);
+						cy.openBeyondwordsEditorPanel();
+						cy.window()
+							.its( '__beyondwordsPlayerCalls.length' )
+							.should( 'be.gte', 1 );
+						cy.get(
+							'.beyondwords-sidebar .beyondwords-player-loading'
+						).should( 'not.exist' );
+						cy.window().should( ( win ) => {
+							expect(
+								win.wp.data
+									.select( 'core/editor' )
+									.isEditedPostDirty()
+							).to.equal( false );
+						} );
+					} );
+				} );
+
 				it( `${ postType.name }: a job that ends without audio replaces Generating… with a message`, () => {
 					cy.createTestPost( {
 						title: `Cypress Test: block vip no audio ${ postType.slug }`,

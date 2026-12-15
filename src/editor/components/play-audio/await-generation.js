@@ -8,17 +8,26 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { useRegistry, useSelect } from '@wordpress/data';
-import { useEffect, useState } from '@wordpress/element';
+import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
+import { useEffect } from '@wordpress/element';
 
 /**
  * Internal dependencies
  */
 import { pollContentStatus } from '../../lib/poll-content-status';
-import { uneditedServerMetaKeys } from '../omit-unedited-meta';
+import {
+	SERVER_WRITTEN_META_KEYS,
+	uneditedServerMetaKeys,
+} from '../omit-unedited-meta';
 import { hasPlayerContent } from './hooks';
+import { store as generationStore } from './store';
 
 export const GENERATION_PENDING_FIELD = 'beyondwords_generation_pending';
+
+// VIP's cron runner usually starts a due job within a minute, but a backlog can take longer.
+export const SLOW_AFTER_MS = 2 * 60 * 1000;
+export const MAX_INTERVAL_MS = 30 * 1000;
+export const TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
  * Map a polled post to a poll status; only `queued` keeps polling.
@@ -66,17 +75,26 @@ export function selectIsAwaitingGeneration( select ) {
  *
  * @param {Object}                options           pollContentStatus() options, with `fetchPost` for `fetchStatus`.
  * @param {() => Promise<Object>} options.fetchPost Fetches the post.
+ * @param {() => (Object|null)=}  options.savedPost The post as last saved, or null while saving.
  *
  * @return {Promise<{status: (string|undefined), timedOut: boolean, post: (Object|undefined)}>}
  *         The poll result and the last post fetched.
  */
-export async function pollGeneration( { fetchPost, ...options } ) {
+export async function pollGeneration( { fetchPost, savedPost, ...options } ) {
 	let post;
 
 	const result = await pollContentStatus( {
 		...options,
 		fetchStatus: async () => {
-			post = await fetchPost();
+			const before = savedPost?.();
+			const fetched = await fetchPost();
+
+			// A save around the request may have written newer meta than it read.
+			if ( savedPost && ( before === null || before !== savedPost() ) ) {
+				return { status: 'queued' };
+			}
+
+			post = fetched;
 			return { status: generationStatus( post ) };
 		},
 	} );
@@ -93,22 +111,26 @@ export async function pollGeneration( { fetchPost, ...options } ) {
 export function receiveGeneratedPost( registry, post ) {
 	const { getCurrentPost, getCurrentPostType, getPostEdits } =
 		registry.select( 'core/editor' );
+	const editedMeta = getPostEdits()?.meta;
+	const meta = post.meta ?? {};
 
 	// A pending meta edit holds the old values; refresh the ones the author hasn't changed.
-	const keys = uneditedServerMetaKeys(
-		getPostEdits()?.meta,
-		getCurrentPost()?.meta
-	);
+	const keys = (
+		editedMeta
+			? uneditedServerMetaKeys( editedMeta, getCurrentPost()?.meta )
+			: SERVER_WRITTEN_META_KEYS
+	).filter( ( key ) => key in meta );
 
 	registry
 		.dispatch( 'core' )
 		.receiveEntityRecords( 'postType', getCurrentPostType(), [ post ] );
 
+	// Edited too, so a collaboration sync manager learns them; equal values leave the post clean.
 	if ( keys.length ) {
 		registry.dispatch( 'core/editor' ).editPost(
 			{
 				meta: Object.fromEntries(
-					keys.map( ( key ) => [ key, post.meta[ key ] ] )
+					keys.map( ( key ) => [ key, meta[ key ] ] )
 				),
 			},
 			{ undoIgnore: true }
@@ -119,15 +141,19 @@ export function receiveGeneratedPost( registry, post ) {
 /**
  * Wait on a queued or running generate job, then load what it wrote into the store.
  *
- * @return {{isPolling: boolean, isDone: boolean, status: (string|undefined), timedOut: boolean}}
- *         The wait state; `isDone` once it ended without a player to hand off to.
+ * A plugin that renders nothing, so one wait runs whichever panels are open.
  */
-export function useAwaitGeneration() {
+export function GenerationWatcher() {
 	const registry = useRegistry();
+	const { resetGenerationWait, markGenerationSlow, finishGenerationWait } =
+		useDispatch( generationStore );
 
-	const { isAwaiting, path } = useSelect( ( select ) => {
-		const { getCurrentPostId, getCurrentPostType } =
-			select( 'core/editor' );
+	const { isAwaiting, path, savedAt } = useSelect( ( select ) => {
+		const {
+			getCurrentPostAttribute,
+			getCurrentPostId,
+			getCurrentPostType,
+		} = select( 'core/editor' );
 		const baseURL = select( 'core' ).getEntityConfig(
 			'postType',
 			getCurrentPostType()
@@ -138,14 +164,14 @@ export function useAwaitGeneration() {
 			path: baseURL
 				? `${ baseURL }/${ getCurrentPostId() }?context=edit&_fields=id,meta,${ GENERATION_PENDING_FIELD }`
 				: null,
+			savedAt: getCurrentPostAttribute( 'modified_gmt' ),
 		};
 	}, [] );
 
-	const [ state, setState ] = useState( {
-		isDone: false,
-		status: undefined,
-		timedOut: false,
-	} );
+	// Each save starts afresh: it may queue a new job, or make the last result moot.
+	useEffect( () => {
+		resetGenerationWait();
+	}, [ savedAt, resetGenerationWait ] );
 
 	useEffect( () => {
 		if ( ! isAwaiting || ! path ) {
@@ -153,36 +179,50 @@ export function useAwaitGeneration() {
 		}
 
 		const controller = new AbortController();
-
-		setState( { isDone: false, status: undefined, timedOut: false } );
+		const { getCurrentPost, isSavingPost } =
+			registry.select( 'core/editor' );
 
 		pollGeneration( {
 			fetchPost: () => apiFetch( { path, signal: controller.signal } ),
+			savedPost: () => ( isSavingPost() ? null : getCurrentPost() ),
 			isHidden: () => document.hidden,
 			signal: controller.signal,
+			backoffAfterMs: SLOW_AFTER_MS,
+			maxIntervalMs: MAX_INTERVAL_MS,
+			timeoutMs: TIMEOUT_MS,
+			onBackoff: markGenerationSlow,
 		} )
 			.then( ( { status, timedOut, post } ) => {
 				if ( controller.signal.aborted ) {
 					return;
 				}
 
-				setState( { isDone: true, status, timedOut } );
-
+				// Received first, so a throw lands in the catch below as a broken wait.
 				if ( ! timedOut ) {
 					receiveGeneratedPost( registry, post );
 				}
+
+				finishGenerationWait( { status, timedOut, failed: false } );
 			} )
-			.catch( () => {
-				// Aborted (unmount or dependency change) — nothing to do.
+			.catch( ( error ) => {
+				if ( error?.name !== 'AbortError' ) {
+					finishGenerationWait( {
+						status: undefined,
+						timedOut: false,
+						failed: true,
+					} );
+				}
 			} );
 
 		return () => controller.abort();
-	}, [ isAwaiting, path, registry ] );
+	}, [
+		isAwaiting,
+		path,
+		savedAt,
+		registry,
+		markGenerationSlow,
+		finishGenerationWait,
+	] );
 
-	return {
-		isPolling: isAwaiting && ! state.isDone,
-		isDone: state.isDone,
-		status: state.status,
-		timedOut: state.timedOut,
-	};
+	return null;
 }
