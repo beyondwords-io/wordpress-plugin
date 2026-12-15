@@ -31,13 +31,15 @@ export function uneditedServerMetaKeys( meta, persistedMeta ) {
 	);
 }
 
-let omittedKeys = [];
+let sentMeta = null;
 
 addFilter(
 	'editor.preSavePost',
 	'beyondwords/omit-unedited-meta',
 	( edits ) => {
-		omittedKeys = uneditedServerMetaKeys(
+		sentMeta = edits?.meta ?? null;
+
+		const omittedKeys = uneditedServerMetaKeys(
 			edits?.meta,
 			select( 'core/editor' ).getCurrentPost()?.meta
 		);
@@ -53,28 +55,36 @@ addFilter(
 	}
 );
 
-// The store still holds the omitted values as edits, which would be sent next time.
+// Trimmed meta stops core clearing the saved edits, so match them to the server here.
 addAction(
 	'editor.savePost',
 	'beyondwords/omit-unedited-meta',
 	( post, options ) => {
 		const persistedMeta = select( 'core/editor' ).getCurrentPost()?.meta;
+		const editedMeta =
+			select( 'core/editor' ).getEditedPostAttribute( 'meta' );
 
 		// An autosave leaves the current post untouched, so there is nothing to reset to.
-		if ( omittedKeys.length && persistedMeta && ! options?.isAutosave ) {
+		if (
+			sentMeta &&
+			persistedMeta &&
+			editedMeta &&
+			! options?.isAutosave
+		) {
+			const meta = Object.fromEntries(
+				Object.keys( sentMeta )
+					// Keep anything the author changed while the save was running.
+					.filter( ( key ) => editedMeta[ key ] === sentMeta[ key ] )
+					.filter( ( key ) => key in persistedMeta )
+					.map( ( key ) => [ key, persistedMeta[ key ] ] )
+			);
+
 			dispatch( 'core/editor' ).editPost(
-				{
-					meta: Object.fromEntries(
-						omittedKeys.map( ( key ) => [
-							key,
-							persistedMeta[ key ],
-						] )
-					),
-				},
+				{ meta },
 				{ undoIgnore: true }
 			);
 		}
 
-		omittedKeys = [];
+		sentMeta = null;
 	}
 );

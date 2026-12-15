@@ -104,7 +104,7 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 
 == Changelog ==
 
-= 7.2.1 =
+= 7.3.0 =
 
 Release date: TBC
 

@@ -417,16 +417,21 @@
 	/**
 	 * Show a content ID saved since page load, and mark it as the saved value.
 	 *
-	 * @param {string} contentId The saved content ID.
+	 * @param {string}  contentId The saved content ID.
+	 * @param {boolean} force     Replace a typed value too, e.g. one Fetch just resolved.
 	 */
-	function setContentIdField( contentId ) {
+	function setContentIdField( contentId, force = false ) {
 		const input = document.getElementById( 'beyondwords_content_id' );
 		const original = document.getElementById(
 			'beyondwords_content_id_original'
 		);
 
 		// Keep an ID the author typed while the job was running.
-		if ( input && original && input.value === original.value ) {
+		if (
+			input &&
+			original &&
+			( force || input.value === original.value )
+		) {
 			input.value = contentId;
 		}
 		if ( original ) {
@@ -542,7 +547,7 @@
 	 */
 	function updateMetaboxUI( meta ) {
 		if ( meta.beyondwords_content_id !== undefined ) {
-			setContentIdField( meta.beyondwords_content_id );
+			setContentIdField( meta.beyondwords_content_id, true );
 		}
 
 		const generateAudioCheckbox = document.getElementById(

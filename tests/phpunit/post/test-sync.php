@@ -1764,6 +1764,47 @@ class SyncTest extends TestCase
 
     /**
      * @test
+     */
+    public function deferred_job_resolves_an_unset_flag_via_preselect()
+    {
+        update_option('beyondwords_api_key', BEYONDWORDS_TESTS_API_KEY);
+        update_option('beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'all']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        // Outside REST an unset flag means "don't generate"…
+        $this->assertFalse(Sync::generate_audio_for_post($postId));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_content_id', true));
+
+        // …but the job an editor save queued honours Preselect, without storing the flag.
+        Sync::generate_deferred_audio_for_post($postId);
+        $this->assertSame(BEYONDWORDS_TESTS_CONTENT_ID, get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_generate_audio', true));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_api_key');
+        delete_option('beyondwords_project_id');
+        delete_option('beyondwords_preselect');
+    }
+
+    /**
+     * @test
+     */
+    public function deferred_job_respects_preselect_off()
+    {
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'off']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        $this->assertFalse(Sync::generate_deferred_audio_for_post($postId));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_preselect');
+    }
+
+    /**
+     * @test
      * @group generateAudio
      */
     public function bulk_generate_audio_for_posts_defers_to_cron_when_async_enabled()

@@ -1,10 +1,13 @@
 /**
  * @group block-editor
  * @covers src/editor/components/content-id/
+ * @covers src/editor/components/omit-unedited-meta/
+ * @covers src/editor/components/inspect-panel/
  * @covers src/editor/components/generate-audio/
  * @covers src/editor/components/play-audio/
  * @covers src/editor/components/preview-panel/
  * @covers src/post/class-sync.php
+ * @covers tests/fixtures/wp-content/plugins/beyondwords-emulate-vip.php
  */
 
 /* global Cypress, cy, before, beforeEach, after, context, it, expect */
@@ -216,6 +219,39 @@ context( 'Block Editor: Content ID across resaves', () => {
 
 						save( false );
 						expectContentId( postId, EXISTING_ID );
+					} );
+				} );
+
+				it( `${ postType.name }: after Remove, ticking Generate audio creates new audio`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: block sync remove ${ postType.slug }`,
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						plantContentId( postId, EXISTING_ID );
+						editPost( postId );
+
+						// What the inspect panel's Remove button does.
+						cy.window().then( ( win ) =>
+							win.wp.data.dispatch( 'core/editor' ).editPost( {
+								meta: { beyondwords_delete_content: '1' },
+							} )
+						);
+						save( false );
+						expectContentId( postId, '' );
+
+						cy.window().should( ( win ) => {
+							expect(
+								editorMeta( win ).beyondwords_delete_content
+							).to.equal( '' );
+							expect(
+								win.wp.data
+									.select( 'core/editor' )
+									.isEditedPostDirty()
+							).to.equal( false );
+						} );
+
+						save( true );
+						expectContentId( postId, createdId() );
 					} );
 				} );
 			} );
