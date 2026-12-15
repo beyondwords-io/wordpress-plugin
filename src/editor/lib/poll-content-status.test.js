@@ -1,4 +1,7 @@
-/* global describe, it, expect, jest */
+/**
+ * External dependencies
+ */
+import { vi, describe, it, expect } from 'vitest';
 
 /**
  * Internal dependencies
@@ -7,7 +10,7 @@ import { pollContentStatus } from './poll-content-status';
 
 describe( 'pollContentStatus', () => {
 	it( 'returns a terminal status at once', async () => {
-		const fetchStatus = jest.fn().mockResolvedValue( { status: 'error' } );
+		const fetchStatus = vi.fn().mockResolvedValue( { status: 'error' } );
 
 		await expect( pollContentStatus( { fetchStatus } ) ).resolves.toEqual( {
 			status: 'error',
@@ -17,13 +20,13 @@ describe( 'pollContentStatus', () => {
 	} );
 
 	it( 'reports each non-terminal status and treats a failed fetch as one', async () => {
-		const fetchStatus = jest
+		const fetchStatus = vi
 			.fn()
 			.mockResolvedValueOnce( { status: 'queued' } )
 			.mockRejectedValueOnce( new Error( 'Network' ) )
 			.mockResolvedValueOnce( { status: 'processing' } )
 			.mockResolvedValueOnce( { status: 'processed' } );
-		const onTick = jest.fn();
+		const onTick = vi.fn();
 
 		await expect(
 			pollContentStatus( { fetchStatus, onTick, intervalMs: 1 } )
@@ -35,7 +38,7 @@ describe( 'pollContentStatus', () => {
 	} );
 
 	it( 'times out with the last status seen', async () => {
-		const fetchStatus = jest
+		const fetchStatus = vi
 			.fn()
 			.mockResolvedValue( { status: 'processing' } );
 
@@ -47,7 +50,7 @@ describe( 'pollContentStatus', () => {
 	it( 'skips fetches while hidden without spending the budget', async () => {
 		let hiddenChecks = 0;
 		const isHidden = () => ++hiddenChecks <= 5;
-		const fetchStatus = jest
+		const fetchStatus = vi
 			.fn()
 			.mockResolvedValue( { status: 'processed' } );
 
@@ -72,8 +75,8 @@ describe( 'pollContentStatus', () => {
 		 * @return {Promise<number[]>} The delays, in order.
 		 */
 		async function delaysFor( n, options ) {
-			const setTimeoutSpy = jest.spyOn( global, 'setTimeout' );
-			const fetchStatus = jest.fn();
+			const setTimeoutSpy = vi.spyOn( global, 'setTimeout' );
+			const fetchStatus = vi.fn();
 			for ( let i = 0; i < n; i++ ) {
 				fetchStatus.mockResolvedValueOnce( { status: 'queued' } );
 			}
@@ -91,7 +94,7 @@ describe( 'pollContentStatus', () => {
 		}
 
 		it( 'keeps the interval until the given visible time has passed', async () => {
-			const onBackoff = jest.fn();
+			const onBackoff = vi.fn();
 
 			await expect(
 				delaysFor( 3, { backoffAfterMs: 60000, onBackoff } )
@@ -100,7 +103,7 @@ describe( 'pollContentStatus', () => {
 		} );
 
 		it( 'then grows the interval up to the cap, saying so once', async () => {
-			const onBackoff = jest.fn();
+			const onBackoff = vi.fn();
 
 			await expect(
 				delaysFor( 5, {
@@ -114,7 +117,7 @@ describe( 'pollContentStatus', () => {
 
 		it( 'does not back off while the tab is hidden', async () => {
 			let hiddenChecks = 0;
-			const onBackoff = jest.fn();
+			const onBackoff = vi.fn();
 
 			await expect(
 				delaysFor( 1, {
@@ -130,7 +133,7 @@ describe( 'pollContentStatus', () => {
 
 	it( 'rejects with an AbortError when aborted', async () => {
 		const controller = new AbortController();
-		const fetchStatus = jest.fn().mockImplementation( async () => {
+		const fetchStatus = vi.fn().mockImplementation( async () => {
 			controller.abort();
 			return { status: 'queued' };
 		} );

@@ -1,4 +1,9 @@
-/* global describe, it, expect, jest, beforeEach, afterEach */
+// @vitest-environment jsdom
+
+/**
+ * External dependencies
+ */
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 /**
  * WordPress dependencies
@@ -24,7 +29,7 @@ import {
 } from './await-generation';
 import { store as generationStore } from './store';
 
-jest.mock( '@wordpress/api-fetch', () => jest.fn() );
+vi.mock( '@wordpress/api-fetch', () => ( { default: vi.fn() } ) );
 
 const ID = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
 
@@ -134,7 +139,7 @@ describe( 'selectIsAwaitingGeneration', () => {
 
 describe( 'pollGeneration', () => {
 	it( 'keeps polling while queued and returns the post that ended it', async () => {
-		const fetchPost = jest
+		const fetchPost = vi
 			.fn()
 			.mockResolvedValueOnce( queuedPost )
 			.mockRejectedValueOnce( new Error( 'Network' ) )
@@ -151,7 +156,7 @@ describe( 'pollGeneration', () => {
 	} );
 
 	it( 'times out while the job stays queued', async () => {
-		const fetchPost = jest.fn().mockResolvedValue( queuedPost );
+		const fetchPost = vi.fn().mockResolvedValue( queuedPost );
 
 		const result = await pollGeneration( {
 			fetchPost,
@@ -164,11 +169,11 @@ describe( 'pollGeneration', () => {
 	} );
 
 	it( 'discards a response that a save overtook, and polls again', async () => {
-		const savedPost = jest
+		const savedPost = vi
 			.fn()
 			.mockReturnValueOnce( queuedPost )
 			.mockReturnValue( { ...queuedPost } );
-		const fetchPost = jest.fn().mockResolvedValue( generatedPost );
+		const fetchPost = vi.fn().mockResolvedValue( generatedPost );
 
 		const result = await pollGeneration( {
 			fetchPost,
@@ -181,11 +186,11 @@ describe( 'pollGeneration', () => {
 	} );
 
 	it( 'discards a response fetched while the post was saving', async () => {
-		const savedPost = jest
+		const savedPost = vi
 			.fn()
 			.mockReturnValueOnce( null )
 			.mockReturnValue( queuedPost );
-		const fetchPost = jest.fn().mockResolvedValue( generatedPost );
+		const fetchPost = vi.fn().mockResolvedValue( generatedPost );
 
 		await pollGeneration( { fetchPost, savedPost, intervalMs: 1 } );
 
@@ -194,7 +199,7 @@ describe( 'pollGeneration', () => {
 
 	it( 'stops when aborted', async () => {
 		const controller = new AbortController();
-		const fetchPost = jest.fn().mockImplementation( async () => {
+		const fetchPost = vi.fn().mockImplementation( async () => {
 			controller.abort();
 			return queuedPost;
 		} );
@@ -218,8 +223,8 @@ describe( 'receiveGeneratedPost', () => {
 	 * @return {Object} The registry, plus `receiveEntityRecords` and `editPost` mocks.
 	 */
 	function fakeRegistry( persistedMeta, edits = {} ) {
-		const receiveEntityRecords = jest.fn();
-		const editPost = jest.fn();
+		const receiveEntityRecords = vi.fn();
+		const editPost = vi.fn();
 
 		return {
 			receiveEntityRecords,
