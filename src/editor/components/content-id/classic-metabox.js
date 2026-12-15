@@ -360,11 +360,20 @@
 					.then( function ( data ) {
 						meta = ( data && data.meta ) || {};
 
+						if ( meta.beyondwords_content_id ) {
+							return { status: 'found' };
+						}
+
 						// 'queued' is non-terminal, so polling continues.
+						if ( data && data.beyondwords_generation_pending ) {
+							return { status: 'queued' };
+						}
+
+						// The job ended without writing an ID.
 						return {
-							status: meta.beyondwords_content_id
-								? 'found'
-								: 'queued',
+							status: meta.beyondwords_error_message
+								? 'error'
+								: 'skipped',
 						};
 					} );
 			},

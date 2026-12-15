@@ -289,11 +289,9 @@ function setupNodeEvents( on, config ) {
 
 		// An hour out, so WP-Cron can't actually run the job mid-test.
 		async scheduleAudioGeneration( postId ) {
+			const id = parseInt( postId, 10 );
 			await execWp(
-				`eval 'wp_schedule_single_event( time() + 3600, "beyondwords_generate_audio", [ ${ parseInt(
-					postId,
-					10
-				) } ] );'`
+				`eval 'wp_schedule_single_event( time() + 3600, "beyondwords_generate_audio", [ ${ id } ] ); update_post_meta( ${ id }, "_beyondwords_generation_pending", time() );'`
 			);
 			return null;
 		},

@@ -110,18 +110,19 @@ shows "Generation is taking longer than expected."
 #### Classic editor
 
 `Metabox::awaiting_generation_embed()` covers the same window: when
-`wp_next_scheduled( Sync::GENERATE_AUDIO_CRON_HOOK, … )` is set but no content ID
-exists, it renders the loading container with `data-post-id` /
-`data-await-content`. `awaitContentId()` in `content-id/classic-metabox.js` then
-polls the post's own meta over `wp/v2` until the cron job writes an ID, sets the
-data attributes and hands off to `initMetaboxPlayer()`.
+`Sync::is_generation_pending()` is true but no content ID exists, it renders the
+loading container with `data-post-id` / `data-await-content`. `awaitContentId()`
+in `content-id/classic-metabox.js` then polls the post over `wp/v2` until the
+job ends. Once the ID lands it sets the data attributes and hands off to
+`initMetaboxPlayer()`; a job that ends without an ID shows the same messages as
+the block editor.
 
 #### Both editors
 
-Both reuse `pollContentStatus()` by reporting `queued` (already a non-terminal
-status) until the job ends, inheriting the time budget and hidden-tab handling.
-Gating on a pending job matters: a post with nothing queued has no audio coming,
-so a spinner there would never resolve.
+Both read the same flag and reuse `pollContentStatus()` by reporting `queued`
+(already a non-terminal status) until the job ends, inheriting the time budget
+and hidden-tab handling. Gating on a pending job matters: a post with nothing
+queued has no audio coming, so a spinner there would never resolve.
 
 ### Saves from a stale editor
 

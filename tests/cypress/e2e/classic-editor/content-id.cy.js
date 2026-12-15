@@ -174,10 +174,13 @@ context( 'Classic Editor: Content ID', () => {
 	} );
 
 	it( 'shows a Generating state while deferred generation is still queued', () => {
-		// Empty meta = job still queued: the spinner must stay up, not go blank.
+		// No ID and still pending: the spinner must stay up, not go blank.
 		cy.intercept( 'GET', '**/wp/v2/posts/*', {
 			statusCode: 200,
-			body: { meta: { beyondwords_content_id: '' } },
+			body: {
+				meta: { beyondwords_content_id: '' },
+				beyondwords_generation_pending: true,
+			},
 		} ).as( 'pollMeta' );
 
 		cy.createTestPost( {
@@ -202,6 +205,73 @@ context( 'Classic Editor: Content ID', () => {
 			cy.get( '#beyondwords-metabox-player' ).should(
 				'contain',
 				'Generating'
+			);
+		} );
+	} );
+
+	it( 'shows a Generating state while the job runs, after cron has dequeued it', () => {
+		cy.intercept( 'GET', '**/wp/v2/posts/*', {
+			statusCode: 200,
+			body: {
+				meta: { beyondwords_content_id: '' },
+				beyondwords_generation_pending: true,
+			},
+		} ).as( 'pollMeta' );
+
+		cy.createTestPost( {
+			title: 'Cypress Test: classic running generation spinner',
+			postStatus: 'publish',
+			postType: 'post',
+		} ).then( ( postId ) => {
+			// The flag without a queued event is a job cron has started.
+			cy.task( 'setPostMeta', {
+				postId,
+				metaKey: '_beyondwords_generation_pending',
+				metaValue: String( Math.floor( Date.now() / 1000 ) ),
+			} );
+
+			cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
+
+			cy.wait( '@pollMeta' );
+
+			cy.get( '#beyondwords-metabox-player' ).should(
+				'have.attr',
+				'data-await-content',
+				'1'
+			);
+			cy.get( '#beyondwords-metabox-player' ).should(
+				'contain',
+				'Generating'
+			);
+		} );
+	} );
+
+	it( 'replaces the spinner with a message when the job ends without an ID', () => {
+		cy.intercept( 'GET', '**/wp/v2/posts/*', {
+			statusCode: 200,
+			body: {
+				meta: { beyondwords_content_id: '' },
+				beyondwords_generation_pending: false,
+			},
+		} ).as( 'pollMeta' );
+
+		cy.createTestPost( {
+			title: 'Cypress Test: classic queued generation skipped',
+			postStatus: 'publish',
+			postType: 'post',
+		} ).then( ( postId ) => {
+			cy.task( 'scheduleAudioGeneration', postId );
+
+			cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
+
+			cy.wait( '@pollMeta' );
+
+			cy.get( '#beyondwords-metabox-player' ).should(
+				'contain',
+				'No content was generated.'
+			);
+			cy.get( '#beyondwords-metabox-player .spinner.is-active' ).should(
+				'not.exist'
 			);
 		} );
 	} );
