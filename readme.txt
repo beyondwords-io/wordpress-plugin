@@ -110,7 +110,7 @@ Release date: TBC
 
 **Compatibility**
 
-* [#PR](https://github.com/beyondwords-io/wordpress-plugin/pull/PR) Tested up to WordPress 7.2.
+* [#667](https://github.com/beyondwords-io/wordpress-plugin/pull/667) Tested up to WordPress 7.2.
 
 **Codebase Enhancements**
 
