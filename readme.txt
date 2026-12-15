@@ -112,6 +112,7 @@ Release date: TBC
 
 * [#645](https://github.com/beyondwords-io/wordpress-plugin/pull/645) Update `@wordpress/scripts` to 36.0.0 and `markdown-it` to 14.3.2.
 * [#656](https://github.com/beyondwords-io/wordpress-plugin/pull/656) Upgrade npm and composer dependencies.
+* [#666](https://github.com/beyondwords-io/wordpress-plugin/pull/666) Move the content lookup REST route out of the Inspect panel into its own controller.
 
 = 7.2.0 =
 
