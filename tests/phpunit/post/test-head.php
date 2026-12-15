@@ -231,11 +231,9 @@ class HeadTest extends TestCase
      */
     public function add_meta_tags_escapes_output_properly(): void
     {
-        $maliciousTitle = '<script>alert("xss")</script>';
-        wp_update_post([
-            'ID' => $this->postId,
-            'post_title' => $maliciousTitle,
-        ]);
+        // Filter the title in: WordPress 7.2 strips script tags from saved titles.
+        $filter = static fn() => '<script>alert("xss")</script>';
+        add_filter('the_title', $filter);
 
         update_post_meta($this->postId, 'beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
 
@@ -244,6 +242,8 @@ class HeadTest extends TestCase
         $html = $this->capture_output(function () {
             Head::add_meta_tags();
         });
+
+        remove_filter('the_title', $filter);
 
         // No exact-string match: WordPress may swap in smart quotes (&#8220;) while escaping.
         $this->assertStringNotContainsString('<script>', $html, 'Should not contain unescaped script tag');
