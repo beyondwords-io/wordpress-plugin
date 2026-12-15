@@ -6,7 +6,7 @@ Tags: text-to-speech, tts, audio, AI, voice cloning
 Stable tag: 7.2.0
 Requires at least: 6.6
 Requires PHP: 8.0
-Tested up to: 7.1
+Tested up to: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,10 @@ Release date: TBC
 
 * [#644](https://github.com/beyondwords-io/wordpress-plugin/pull/644) Treat every failed BeyondWords API request as a failure, and stop a timed-out connection check hiding the settings tabs for five minutes.
     * `BeyondWords\Api\Client` methods now return the response data or a `WP_Error`; `Client::call_api()` is deprecated in favour of `Client::request()`.
+
+**Compatibility**
+
+* [#670](https://github.com/beyondwords-io/wordpress-plugin/pull/670) Tested up to WordPress 7.2.
 
 **Codebase Enhancements**
 
