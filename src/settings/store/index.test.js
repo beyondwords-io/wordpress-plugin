@@ -1,4 +1,7 @@
-/* global jest, describe, it, expect, beforeEach */
+/**
+ * External dependencies
+ */
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /**
  * WordPress dependencies
@@ -11,7 +14,7 @@ import { createRegistry } from '@wordpress/data';
  */
 import store from './index';
 
-jest.mock( '@wordpress/api-fetch' );
+vi.mock( '@wordpress/api-fetch' );
 
 const STORE = 'beyondwords/settings';
 
