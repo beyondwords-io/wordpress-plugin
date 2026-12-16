@@ -367,28 +367,30 @@ class InspectPanel {
 			return false;
 		}
 
-		$beyondwords_id = (string) ( $request['beyondwordsId'] ?? '' );
-
-		// A guessable ID is allowed only as the post's own, so its player can still poll.
-		return self::can_read_content_details( $beyondwords_id, $post_id )
-			|| $beyondwords_id === (string) \BeyondWords\Post\Meta::get_content_id( $post_id );
+		return [] !== self::readable_fields( (string) ( $request['beyondwordsId'] ?? '' ), $post_id );
 	}
 
 	/**
-	 * Whether the lookup may return the content's ID and preview token, not just its status.
+	 * The content fields the current user may read for this ID; empty when the lookup is refused.
 	 *
 	 * @since 7.2.1
 	 */
-	private static function can_read_content_details( string $beyondwords_id, int $post_id ): bool {
-		// Content UUIDs can't be guessed; source IDs and legacy numeric IDs can.
-		if ( wp_is_uuid( strtolower( $beyondwords_id ) ) ) {
-			return true;
-		}
-
+	private static function readable_fields( string $beyondwords_id, int $post_id ): array {
 		// The post type's own capability, so pages and custom post types are covered.
 		$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
+		$is_editor = $post_type && current_user_can( $post_type->cap->edit_others_posts );
 
-		return $post_type && current_user_can( $post_type->cap->edit_others_posts );
+		// Content UUIDs can't be guessed; source IDs and legacy numeric IDs can.
+		if ( $is_editor || wp_is_uuid( strtolower( $beyondwords_id ) ) ) {
+			return [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ];
+		}
+
+		// Status alone lets the post's own player poll, but can't link or play a guessed ID.
+		if ( $beyondwords_id === (string) \BeyondWords\Post\Meta::get_content_id( $post_id ) ) {
+			return [ 'status' ];
+		}
+
+		return [];
 	}
 
 	/**
@@ -464,11 +466,7 @@ class InspectPanel {
 			);
 		}
 
-		// Status alone can't link or play audio, so storing a guessed ID on a post gains nothing.
-		$post_id = absint( $request['postId'] ?? 0 );
-		$fields  = self::can_read_content_details( (string) $beyondwords_id, $post_id )
-			? [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ]
-			: [ 'status' ];
+		$fields = self::readable_fields( (string) $beyondwords_id, absint( $request['postId'] ?? 0 ) );
 
 		// The full object holds the post's title and body text.
 		$data               = array_intersect_key( $data, array_flip( $fields ) );

@@ -351,6 +351,7 @@ class InspectTest extends TestCase
         );
 
         // The post's own guessable ID gets its status and nothing to play it with.
+        update_post_meta($postId, 'beyondwords_content_id', '42');
         $data = InspectPanel::rest_api_response($this->content_request(123, '42', $postId))->get_data();
 
         $this->assertSame(['status' => 'processed', 'project_id' => '123'], $data);
