@@ -108,6 +108,11 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 
 Release date: TBC
 
+**Fixes**
+
+* [#644](https://github.com/beyondwords-io/wordpress-plugin/pull/644) Treat every failed BeyondWords API request as a failure, and stop a timed-out connection check hiding the settings tabs for five minutes.
+    * `BeyondWords\Api\Client` methods now return the response data or a `WP_Error`; `Client::call_api()` is deprecated in favour of `Client::request()`.
+
 **Compatibility**
 
 * [#670](https://github.com/beyondwords-io/wordpress-plugin/pull/670) Tested up to WordPress 7.2.
