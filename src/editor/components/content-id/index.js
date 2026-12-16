@@ -71,13 +71,16 @@ export function ContentId( { wrapper } ) {
 
 		setIsLoading( true );
 
+		// Plain permalinks put `?rest_route=` in the REST root.
+		const separator = restUrl?.includes( '?' ) ? '&' : '?';
+
 		try {
 			const response = await fetch(
 				`${ restUrl }beyondwords/v1/projects/${ encodeURIComponent(
 					settingsProjectId
 				) }/content/${ encodeURIComponent(
 					contentId
-				) }?postId=${ encodeURIComponent( postId ) }`,
+				) }${ separator }postId=${ encodeURIComponent( postId ) }`,
 				{
 					credentials: 'same-origin',
 					headers: {

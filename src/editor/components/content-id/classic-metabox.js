@@ -111,6 +111,30 @@
 	}
 
 	/**
+	 * URL of the content REST route for a post.
+	 *
+	 * @param {string} projectId BeyondWords project ID.
+	 * @param {string} contentId BeyondWords content ID or source ID.
+	 * @param {string} postId    ID of the post being edited.
+	 * @return {string} The route URL.
+	 */
+	function getContentUrl( projectId, contentId, postId ) {
+		const root = beyondwordsData.root;
+
+		// Plain permalinks put `?rest_route=` in the REST root.
+		return (
+			root +
+			'beyondwords/v1/projects/' +
+			encodeURIComponent( projectId ) +
+			'/content/' +
+			encodeURIComponent( contentId ) +
+			( root.indexOf( '?' ) === -1 ? '?' : '&' ) +
+			'postId=' +
+			encodeURIComponent( postId )
+		);
+	}
+
+	/**
 	 * Resolve once the BeyondWords player SDK global is available.
 	 *
 	 * The SDK loads from a deferred <script>; by the time polling finishes it is
@@ -274,13 +298,7 @@
 		pollContentStatus( {
 			fetchStatus() {
 				return fetch(
-					beyondwordsData.root +
-						'beyondwords/v1/projects/' +
-						encodeURIComponent( projectId ) +
-						'/content/' +
-						encodeURIComponent( contentId ) +
-						'?postId=' +
-						encodeURIComponent( getPostId() ),
+					getContentUrl( projectId, contentId, getPostId() ),
 					{
 						credentials: 'same-origin',
 						headers: {
@@ -654,22 +672,13 @@
 		clearNotice();
 		let spinner = setLoading( button, input, true );
 
-		fetch(
-			beyondwordsData.root +
-				'beyondwords/v1/projects/' +
-				encodeURIComponent( projectId ) +
-				'/content/' +
-				encodeURIComponent( contentId ) +
-				'?postId=' +
-				encodeURIComponent( postId ),
-			{
-				method: 'GET',
-				credentials: 'same-origin',
-				headers: {
-					'X-WP-Nonce': beyondwordsData.nonce,
-				},
-			}
-		)
+		fetch( getContentUrl( projectId, contentId, postId ), {
+			method: 'GET',
+			credentials: 'same-origin',
+			headers: {
+				'X-WP-Nonce': beyondwordsData.nonce,
+			},
+		} )
 			.then( function ( response ) {
 				if ( ! response.ok ) {
 					throw new Error( response.statusText );
