@@ -116,6 +116,7 @@ Release date: TBC
 
 * [#645](https://github.com/beyondwords-io/wordpress-plugin/pull/645) Update `@wordpress/scripts` to 36.0.0 and `markdown-it` to 14.3.2.
 * [#656](https://github.com/beyondwords-io/wordpress-plugin/pull/656) Upgrade npm and composer dependencies.
+* [#666](https://github.com/beyondwords-io/wordpress-plugin/pull/666) Move the content lookup REST route out of the Inspect panel into its own controller.
 * [#668](https://github.com/beyondwords-io/wordpress-plugin/pull/668) Replace Jest with Vitest for the JavaScript unit tests.
 * [#672](https://github.com/beyondwords-io/wordpress-plugin/pull/672) Bump the unreleased changelog block to 7.3.0.
 * [#673](https://github.com/beyondwords-io/wordpress-plugin/pull/673) Skip Cypress on PRs that cannot affect it, and run PHP 8.0 only with the `e2e:full` label.

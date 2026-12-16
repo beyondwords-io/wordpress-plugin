@@ -1590,7 +1590,7 @@ class ClientTest extends TestCase
      * @test
      *
      * A transport-level failure makes call_api() return a WP_Error; get_content() must
-     * surface it (not TypeError) so InspectPanel can degrade to a could-not-connect response.
+     * surface it (not TypeError) so ContentController can degrade to a could-not-connect response.
      */
     public function get_content_returns_wp_error_on_connection_failure()
     {
