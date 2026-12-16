@@ -289,13 +289,26 @@ function setupNodeEvents( on, config ) {
 
 		// An hour out, so WP-Cron can't actually run the job mid-test.
 		async scheduleAudioGeneration( postId ) {
+			const id = parseInt( postId, 10 );
 			await execWp(
-				`eval 'wp_schedule_single_event( time() + 3600, "beyondwords_generate_audio", [ ${ parseInt(
-					postId,
-					10
-				) } ] );'`
+				`eval 'wp_schedule_single_event( time() + 3600, "beyondwords_generate_audio", [ ${ id } ] ); update_post_meta( ${ id }, "_beyondwords_generation_pending", time() );'`
 			);
 			return null;
+		},
+
+		// Stands in for VIP's cron runner firing the post's queued job.
+		async runAudioGeneration() {
+			await execWp( 'cron event run beyondwords_generate_audio' );
+			return null;
+		},
+
+		async isAudioGenerationScheduled( postId ) {
+			const id = parseInt( postId, 10 );
+			const result = await execWp(
+				`eval 'echo wp_next_scheduled( "beyondwords_generate_audio", [ ${ id } ] ) ? "yes" : "no";'`,
+				{ returnResult: true }
+			);
+			return 'yes' === result.stdout.trim().split( '\n' ).pop();
 		},
 
 		async getPostMeta( options ) {

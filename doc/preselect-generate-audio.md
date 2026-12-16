@@ -56,7 +56,9 @@ is currently unregistered.
 The block editor does **not** write `beyondwords_generate_audio` meta to show a
 preselected toggle — it *derives* the checked state from the Preselect setting.
 An untouched post therefore stays clean (no dirty state, no meta write) until
-the user actually changes something.
+the user actually changes something. That holds for VIP's deferred generation
+too: the queued cron job resolves Preselect itself
+([async-rest-migration.md](async-rest-migration.md)).
 
 The classic editor's checkbox writes an explicit `'1'`/`'0'` on save. The
 server renders the correct initial state; its metabox JS
@@ -82,7 +84,8 @@ must come from the setting at save time:
    (`'1'` = generate, `'0'` = don't).
 2. When unset, `Sync::should_generate_audio_for_post()` falls back to
    `Preselect::should_preselect_for_post()` — but **only for editor/REST
-   saves** (`REST_REQUEST`). Programmatic and imported posts
+   saves** (`REST_REQUEST`) and the deferred job such a save queues.
+   Programmatic and imported posts
    (`wp_insert_post()`, WXR import, cron) keep the explicit-meta requirement so
    a bulk import never unexpectedly generates audio.
 

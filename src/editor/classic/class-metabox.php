@@ -293,8 +293,8 @@ class Metabox {
 			return;
 		}
 
-		// No queued job means no audio is coming, so a spinner would never resolve.
-		if ( ! wp_next_scheduled( \BeyondWords\Post\Sync::GENERATE_AUDIO_CRON_HOOK, [ $post->ID ] ) ) {
+		// No queued or running job means no audio is coming, so a spinner would never resolve.
+		if ( ! \BeyondWords\Post\Sync::is_generation_pending( $post->ID ) ) {
 			return;
 		}
 

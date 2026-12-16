@@ -29,7 +29,8 @@ class SyncTest extends TestCase
         $this->assertEquals(99, has_action('wp_after_insert_post', array(Sync::class, 'on_add_or_update_post')));
         $this->assertEquals(10, has_action('wp_trash_post', array(Sync::class, 'on_trash_post')));
         $this->assertEquals(10, has_action('before_delete_post', array(Sync::class, 'on_delete_post')));
-        $this->assertEquals(10, has_action(Sync::GENERATE_AUDIO_CRON_HOOK, array(Sync::class, 'generate_audio_for_post')));
+        $this->assertEquals(10, has_action('rest_api_init', array(Sync::class, 'register_rest_fields')));
+        $this->assertEquals(10, has_action(Sync::GENERATE_AUDIO_CRON_HOOK, array(Sync::class, 'run_queued_generation')));
         $this->assertEquals(10, has_action(Sync::DELETE_AUDIO_CRON_HOOK, array(Sync::class, 'delete_audio_by_ids')));
         $this->assertEquals(10, has_action('is_protected_meta', array(Sync::class, 'is_protected_meta')));
         $this->assertEquals(10, has_action('get_post_metadata', array(Sync::class, 'get_lang_code_from_json_if_empty')));
@@ -1763,6 +1764,47 @@ class SyncTest extends TestCase
 
     /**
      * @test
+     */
+    public function deferred_job_resolves_an_unset_flag_via_preselect()
+    {
+        update_option('beyondwords_api_key', BEYONDWORDS_TESTS_API_KEY);
+        update_option('beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'all']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        // Outside REST an unset flag means "don't generate"…
+        $this->assertFalse(Sync::generate_audio_for_post($postId));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_content_id', true));
+
+        // …but the job an editor save queued honours Preselect, without storing the flag.
+        Sync::generate_deferred_audio_for_post($postId);
+        $this->assertSame(BEYONDWORDS_TESTS_CONTENT_ID, get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_generate_audio', true));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_api_key');
+        delete_option('beyondwords_project_id');
+        delete_option('beyondwords_preselect');
+    }
+
+    /**
+     * @test
+     */
+    public function deferred_job_respects_preselect_off()
+    {
+        update_option('beyondwords_preselect', ['post' => ['mode' => 'off']]);
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        $this->assertFalse(Sync::generate_deferred_audio_for_post($postId));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_preselect');
+    }
+
+    /**
+     * @test
      * @group generateAudio
      */
     public function bulk_generate_audio_for_posts_defers_to_cron_when_async_enabled()
@@ -2238,5 +2280,456 @@ class SyncTest extends TestCase
 
         delete_option('beyondwords_api_key');
         delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * Stub the BeyondWords API: a create returns new content, any other call fails.
+     */
+    private function stubApi(int $createCode = 201): \Closure
+    {
+        $filter = function ($preempt, $args, $url) use ($createCode) {
+            if (! str_contains((string) $url, '/content')) {
+                return $preempt;
+            }
+
+            if ('POST' === ($args['method'] ?? '') && 201 === $createCode) {
+                return [
+                    'response' => ['code' => 201, 'message' => 'Created'],
+                    'body'     => wp_json_encode(['id' => BEYONDWORDS_TESTS_CONTENT_ID, 'preview_token' => 'token']),
+                    'headers'  => [],
+                    'cookies'  => [],
+                ];
+            }
+
+            return [
+                'response' => ['code' => 500, 'message' => 'Internal Server Error'],
+                'body'     => wp_json_encode(['message' => 'Internal Server Error']),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+
+        add_filter('pre_http_request', $filter, 1, 3);
+
+        return $filter;
+    }
+
+    /**
+     * Queue generation for a new published post through the save handler.
+     */
+    private function queueGeneration(array $meta = ['beyondwords_generate_audio' => '1']): int
+    {
+        update_option('beyondwords_api_key', BEYONDWORDS_TESTS_API_KEY);
+        update_option('beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
+        add_filter('beyondwords_async_generate_audio', '__return_true');
+
+        // Creating the post fires wp_after_insert_post, which queues the job.
+        $postId = self::factory()->post->create([
+            'post_status' => 'publish',
+            'meta_input'  => $meta,
+        ]);
+
+        $this->assertNotFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+
+        return $postId;
+    }
+
+    /**
+     * Run a post's queued job the way WP-Cron does: unschedule, then fire the hook.
+     */
+    private function runQueuedJob(int $postId): void
+    {
+        $timestamp = wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        wp_unschedule_event($timestamp, Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+
+        do_action(Sync::GENERATE_AUDIO_CRON_HOOK, $postId);
+    }
+
+    private function cleanUpQueuedGeneration(int $postId): void
+    {
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        remove_filter('beyondwords_async_generate_audio', '__return_true');
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_api_key');
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function queuing_generation_flags_it_as_pending()
+    {
+        $postId = $this->queueGeneration();
+
+        $this->assertNotEmpty(get_post_meta($postId, Sync::GENERATION_PENDING_META_KEY, true));
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function bulk_generation_flags_queued_posts_as_pending()
+    {
+        add_filter('beyondwords_async_generate_audio', '__return_true');
+
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        Sync::bulk_generate_audio_for_posts([$postId]);
+
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function generation_is_not_flagged_as_pending_when_async_is_off()
+    {
+        update_option('beyondwords_api_key', BEYONDWORDS_TESTS_API_KEY);
+        update_option('beyondwords_project_id', BEYONDWORDS_TESTS_PROJECT_ID);
+        $filter = $this->stubApi();
+
+        $postId = self::factory()->post->create([
+            'post_status' => 'publish',
+            'meta_input'  => ['beyondwords_generate_audio' => '1'],
+        ]);
+
+        remove_filter('pre_http_request', $filter, 1);
+
+        $this->assertSame(BEYONDWORDS_TESTS_CONTENT_ID, get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        wp_delete_post($postId, true);
+        delete_option('beyondwords_api_key');
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function queued_job_clears_the_pending_flag_on_success()
+    {
+        $postId = $this->queueGeneration();
+        $filter = $this->stubApi();
+
+        $this->runQueuedJob($postId);
+
+        remove_filter('pre_http_request', $filter, 1);
+
+        $this->assertSame(BEYONDWORDS_TESTS_CONTENT_ID, get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function queued_job_clears_the_pending_flag_when_the_api_fails()
+    {
+        $postId = $this->queueGeneration();
+        $filter = $this->stubApi(500);
+
+        $this->runQueuedJob($postId);
+
+        remove_filter('pre_http_request', $filter, 1);
+
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertNotEmpty(get_post_meta($postId, 'beyondwords_error_message', true));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     * @dataProvider skippedJobs
+     */
+    public function queued_job_clears_the_pending_flag_when_it_skips(array $update)
+    {
+        $postId = $this->queueGeneration();
+        $filter = $this->stubApi();
+
+        // Change the post between queuing and running, as an author could.
+        remove_filter('beyondwords_async_generate_audio', '__return_true');
+        if (isset($update['meta'])) {
+            update_post_meta($postId, 'beyondwords_generate_audio', $update['meta']);
+        } else {
+            wp_update_post(['ID' => $postId, 'post_status' => $update['status']]);
+        }
+
+        $this->runQueuedJob($postId);
+
+        remove_filter('pre_http_request', $filter, 1);
+
+        $this->assertSame('', get_post_meta($postId, 'beyondwords_content_id', true));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    public function skippedJobs(): array
+    {
+        return [
+            'Generate audio unticked' => [['meta' => '0']],
+            'ineligible status'       => [['status' => 'draft']],
+        ];
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function queued_job_clears_the_pending_flag_when_it_throws()
+    {
+        $postId = $this->queueGeneration();
+
+        $throw = function () {
+            throw new \RuntimeException('Job failed');
+        };
+        add_filter('beyondwords_settings_post_statuses', $throw);
+
+        try {
+            $this->runQueuedJob($postId);
+            $this->fail('The job should have thrown.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Job failed', $e->getMessage());
+        } finally {
+            remove_filter('beyondwords_settings_post_statuses', $throw);
+        }
+
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function queued_job_keeps_the_pending_flag_when_a_save_queues_another()
+    {
+        $postId = $this->queueGeneration();
+
+        // A save while the job runs queues a follow-up job.
+        $filter = function ($preempt, $args, $url) use ($postId) {
+            wp_schedule_single_event(time(), Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+            return [
+                'response' => ['code' => 201, 'message' => 'Created'],
+                'body'     => wp_json_encode(['id' => BEYONDWORDS_TESTS_CONTENT_ID]),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+        add_filter('pre_http_request', $filter, 1, 3);
+
+        $this->runQueuedJob($postId);
+
+        remove_filter('pre_http_request', $filter, 1);
+
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function pending_flag_counts_while_queued_and_expires_once_running()
+    {
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+        $stale  = (string) (time() - Sync::GENERATION_RUNNING_TIMEOUT - 1);
+
+        update_post_meta($postId, Sync::GENERATION_PENDING_META_KEY, $stale);
+
+        // A queued job counts however long it waits for its turn.
+        wp_schedule_single_event(time(), Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        // A job that died mid-run no longer counts.
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        update_post_meta($postId, Sync::GENERATION_PENDING_META_KEY, (string) time());
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function trashing_a_post_mid_queue_clears_the_pending_flag()
+    {
+        $postId = $this->queueGeneration();
+
+        wp_trash_post($postId);
+
+        $this->assertFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function deleting_a_post_mid_queue_clears_the_pending_flag()
+    {
+        $postId = $this->queueGeneration();
+
+        wp_delete_post($postId, true);
+
+        $this->assertFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        // The job fires for the deleted post anyway, e.g. queued before an upgrade.
+        Sync::run_queued_generation($postId);
+
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function process_response_writes_the_content_id_after_the_preview_token()
+    {
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        $written = [];
+        $spy = function ($metaId, $objectId, $metaKey) use (&$written) {
+            $written[] = $metaKey;
+        };
+        add_action('added_post_meta', $spy, 10, 3);
+        add_action('updated_post_meta', $spy, 10, 3);
+
+        Sync::process_response(
+            ['id' => BEYONDWORDS_TESTS_CONTENT_ID, 'preview_token' => 'token'],
+            BEYONDWORDS_TESTS_PROJECT_ID,
+            $postId
+        );
+
+        remove_action('added_post_meta', $spy, 10);
+        remove_action('updated_post_meta', $spy, 10);
+
+        $this->assertSame(
+            ['beyondwords_project_id', 'beyondwords_preview_token', 'beyondwords_content_id'],
+            $written
+        );
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function removing_audio_mid_queue_drops_the_queued_job()
+    {
+        $postId = $this->queueGeneration();
+
+        update_post_meta($postId, 'beyondwords_delete_content', '1');
+        Sync::on_add_or_update_post($postId);
+
+        $this->assertFalse(wp_next_scheduled(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]));
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        $this->cleanUpQueuedGeneration($postId);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function a_job_queued_before_the_pending_flag_existed_counts_as_pending()
+    {
+        $postId = self::factory()->post->create(['post_status' => 'publish']);
+
+        wp_schedule_single_event(time(), Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+        $this->assertTrue(Sync::is_generation_pending($postId));
+
+        // Cron dequeues the event before running it, so only the flag covers the run.
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+
+        $pendingWhileRunning = null;
+        $spy = function ($statuses) use ($postId, &$pendingWhileRunning) {
+            $pendingWhileRunning = Sync::is_generation_pending($postId);
+            return $statuses;
+        };
+        add_filter('beyondwords_settings_post_statuses', $spy);
+
+        Sync::run_queued_generation($postId);
+
+        remove_filter('beyondwords_settings_post_statuses', $spy);
+
+        $this->assertTrue($pendingWhileRunning);
+        $this->assertFalse(Sync::is_generation_pending($postId));
+
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     * @group generationPending
+     */
+    public function rest_exposes_generation_pending_in_the_edit_context_only()
+    {
+        global $wp_rest_server;
+        $server = $wp_rest_server = new \WP_REST_Server;
+        do_action('rest_api_init');
+
+        $postId = $this->queueGeneration();
+
+        $editorId = self::factory()->user->create(['role' => 'editor']);
+        wp_set_current_user($editorId);
+
+        $request = new \WP_REST_Request('GET', "/wp/v2/posts/{$postId}");
+        $request->set_param('context', 'edit');
+        $data = $server->dispatch($request)->get_data();
+
+        $this->assertTrue($data[Sync::GENERATION_PENDING_REST_FIELD]);
+        $this->assertArrayNotHasKey(Sync::GENERATION_PENDING_META_KEY, $data['meta']);
+
+        $data = $server->dispatch(new \WP_REST_Request('GET', "/wp/v2/posts/{$postId}"))->get_data();
+        $this->assertArrayNotHasKey(Sync::GENERATION_PENDING_REST_FIELD, $data);
+
+        wp_clear_scheduled_hook(Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
+        delete_post_meta($postId, Sync::GENERATION_PENDING_META_KEY);
+
+        $request = new \WP_REST_Request('GET', "/wp/v2/posts/{$postId}");
+        $request->set_param('context', 'edit');
+        $this->assertFalse($server->dispatch($request)->get_data()[Sync::GENERATION_PENDING_REST_FIELD]);
+
+        // A stale value echoed back on save is ignored, not written.
+        update_post_meta($postId, 'beyondwords_generate_audio', '0');
+        $request = new \WP_REST_Request('POST', "/wp/v2/posts/{$postId}");
+        $request->set_param(Sync::GENERATION_PENDING_REST_FIELD, true);
+        $this->assertSame(200, $server->dispatch($request)->get_status());
+        $this->assertFalse(metadata_exists('post', $postId, Sync::GENERATION_PENDING_META_KEY));
+
+        wp_set_current_user(0);
+        wp_delete_user($editorId);
+        $this->cleanUpQueuedGeneration($postId);
     }
 }

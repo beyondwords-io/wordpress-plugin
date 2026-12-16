@@ -78,6 +78,31 @@ class Sync {
 	const CREATE_LOCK_TIMEOUT = 30;
 
 	/**
+	 * Post meta key for "a deferred generate job is queued or running": the time it was queued, or started.
+	 *
+	 * See doc/async-rest-migration.md.
+	 *
+	 * @since 7.3.0
+	 */
+	const GENERATION_PENDING_META_KEY = '_beyondwords_generation_pending';
+
+	/**
+	 * Seconds after a job starts that its pending flag stops counting.
+	 *
+	 * A job killed mid-run (fatal, timeout) never clears the flag, so it has to expire.
+	 *
+	 * @since 7.3.0
+	 */
+	const GENERATION_RUNNING_TIMEOUT = 300;
+
+	/**
+	 * Read-only REST field reporting is_generation_pending().
+	 *
+	 * @since 7.3.0
+	 */
+	const GENERATION_PENDING_REST_FIELD = 'beyondwords_generation_pending';
+
+	/**
 	 * Deprecated post-meta keys still exposed to the block editor over REST.
 	 *
 	 * On sites upgraded from legacy SpeechKit these can hold a post's only
@@ -119,6 +144,7 @@ class Sync {
 	public static function init(): void {
 		add_action( 'init', [ self::class, 'register_meta' ], 99, 3 );
 		add_action( 'rest_api_init', [ self::class, 'register_rest_meta_visibility' ] );
+		add_action( 'rest_api_init', [ self::class, 'register_rest_fields' ] );
 
 		add_action( 'wp_after_insert_post', [ self::class, 'on_add_or_update_post' ], 99 );
 		add_action( 'wp_trash_post', [ self::class, 'on_trash_post' ] );
@@ -126,7 +152,7 @@ class Sync {
 
 		// Cron handlers are registered unconditionally so queued events still run
 		// after a config change.
-		add_action( self::GENERATE_AUDIO_CRON_HOOK, [ self::class, 'generate_audio_for_post' ] );
+		add_action( self::GENERATE_AUDIO_CRON_HOOK, [ self::class, 'run_queued_generation' ] );
 		add_action( self::DELETE_AUDIO_CRON_HOOK, [ self::class, 'delete_audio_by_ids' ], 10, 2 );
 
 		add_filter( 'is_protected_meta', [ self::class, 'is_protected_meta' ], 10, 2 );
@@ -160,7 +186,7 @@ class Sync {
 	 * is unset the Preselect setting decides, but only for editor/REST saves so
 	 * a programmatic/bulk import never unexpectedly generates audio.
 	 */
-	public static function should_generate_audio_for_post( int $post_id ): bool {
+	public static function should_generate_audio_for_post( int $post_id, bool $deferred = false ): bool {
 		if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
 			return false;
 		}
@@ -186,8 +212,8 @@ class Sync {
 			return false;
 		}
 
-		// Unset: honour Preselect, but only on an editor/REST save.
-		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+		// Unset: honour Preselect, but only on an editor/REST save or the job it queued.
+		if ( $deferred || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return \BeyondWords\Settings\Preselect::should_preselect_for_post( $post_id );
 		}
 
@@ -232,6 +258,17 @@ class Sync {
 	}
 
 	/**
+	 * Run a generation job queued by an editor save.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<mixed>|false|null Response from the API, or false when audio wasn't generated.
+	 */
+	public static function generate_deferred_audio_for_post( int $post_id ): array|false|null {
+		return self::generate_audio_result( $post_id, true )['response'];
+	}
+
+	/**
 	 * Generate audio for a post, reporting whether it ran, was skipped, or failed.
 	 *
 	 * A falsy response on its own can't tell a post that had nothing to do from
@@ -241,8 +278,8 @@ class Sync {
 	 *
 	 * @return array{outcome:string, response:array<mixed>|false|null}
 	 */
-	private static function generate_audio_result( int $post_id ): array {
-		if ( ! self::should_generate_audio_for_post( $post_id ) ) {
+	private static function generate_audio_result( int $post_id, bool $deferred = false ): array {
+		if ( ! self::should_generate_audio_for_post( $post_id, $deferred ) ) {
 			return self::skipped_result();
 		}
 
@@ -532,7 +569,6 @@ class Sync {
 
 		if ( $project_id && ! empty( $response['id'] ) ) {
 			update_post_meta( $post_id, 'beyondwords_project_id', $project_id );
-			update_post_meta( $post_id, 'beyondwords_content_id', $response['id'] );
 
 			// Deliberately don't copy `language`/`body_voice_id` back: those keys hold
 			// explicit editor choices, and echoing the API-resolved project defaults
@@ -546,6 +582,9 @@ class Sync {
 					update_post_meta( $post_id, $meta_key, $response[ $api_key ] );
 				}
 			}
+
+			// Last, so an editor that reads the ID mid-job also reads its preview token.
+			update_post_meta( $post_id, 'beyondwords_content_id', $response['id'] );
 		}
 
 		return $response;
@@ -687,6 +726,71 @@ class Sync {
 	}
 
 	/**
+	 * Cron handler: run a queued generate job, keeping the pending flag up until it ends.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function run_queued_generation( int $post_id ): void {
+		// Timed from now, and set for jobs queued before the flag existed.
+		update_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, (string) time() );
+
+		try {
+			self::generate_deferred_audio_for_post( $post_id );
+		} finally {
+			// A save during the run queues another job, which still needs the flag.
+			if ( ! wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] ) ) {
+				delete_post_meta( $post_id, self::GENERATION_PENDING_META_KEY );
+			}
+		}
+	}
+
+	/**
+	 * Whether deferred generation for a post is queued or still running.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function is_generation_pending( int $post_id ): bool {
+		// Checked first so a job queued before the flag existed still counts.
+		if ( wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] ) ) {
+			return true;
+		}
+
+		$since = (int) get_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, true );
+
+		return $since && time() - $since < self::GENERATION_RUNNING_TIMEOUT;
+	}
+
+	/**
+	 * Register the read-only generation-pending REST field, per post type.
+	 *
+	 * A computed field rather than registered meta: the block editor resends all
+	 * meta on save, which would write a stale flag back after the job cleared it.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function register_rest_fields(): void {
+		$post_types = \BeyondWords\Settings\Utils::get_compatible_post_types();
+
+		if ( ! is_array( $post_types ) || ! $post_types ) {
+			return;
+		}
+
+		register_rest_field(
+			$post_types,
+			self::GENERATION_PENDING_REST_FIELD,
+			[
+				'get_callback' => static fn( array $post ): bool => self::is_generation_pending( (int) $post['id'] ),
+				'schema'       => [
+					'description' => __( 'Whether BeyondWords audio generation is queued or running in the background.', 'speechkit' ),
+					'type'        => 'boolean',
+					'context'     => [ 'edit' ],
+					'readonly'    => true,
+				],
+			]
+		);
+	}
+
+	/**
 	 * Schedule a deferred audio-generation cron event for a post.
 	 *
 	 * No-ops when an event for this post is already queued, so repeated saves
@@ -695,6 +799,8 @@ class Sync {
 	 * @since 7.0.0
 	 */
 	private static function schedule_audio_generation( int $post_id ): void {
+		update_post_meta( $post_id, self::GENERATION_PENDING_META_KEY, (string) time() );
+
 		if ( wp_next_scheduled( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] ) ) {
 			return;
 		}
@@ -730,7 +836,7 @@ class Sync {
 	}
 
 	/**
-	 * Clear any pending audio-generation cron event for a post.
+	 * Clear any pending audio-generation cron event for a post, and its pending flag.
 	 *
 	 * Runs before the `has_content()` checks in the lifecycle handlers because
 	 * a queued post may not have written its content meta yet.
@@ -739,6 +845,7 @@ class Sync {
 	 */
 	private static function unschedule_audio_generation( int $post_id ): void {
 		wp_clear_scheduled_hook( self::GENERATE_AUDIO_CRON_HOOK, [ $post_id ] );
+		delete_post_meta( $post_id, self::GENERATION_PENDING_META_KEY );
 	}
 
 	/**
@@ -810,6 +917,8 @@ class Sync {
 		}
 
 		if ( '1' === get_post_meta( $post_id, 'beyondwords_delete_content', true ) ) {
+			// Else a queued job, falling back to Preselect, recreates the audio.
+			self::unschedule_audio_generation( $post_id );
 			self::delete_audio_for_post( $post_id );
 			\BeyondWords\Post\Meta::remove_all_beyondwords_metadata( $post_id );
 			return false;

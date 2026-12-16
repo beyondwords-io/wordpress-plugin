@@ -269,6 +269,7 @@ class MetaboxTest extends TestCase
         ]);
 
         update_post_meta($postId, 'beyondwords_project_id', 12345);
+        update_post_meta($postId, \BeyondWords\Post\Sync::GENERATION_PENDING_META_KEY, (string) time());
 
         wp_schedule_single_event(time(), \BeyondWords\Post\Sync::GENERATE_AUDIO_CRON_HOOK, [$postId]);
 
@@ -294,6 +295,33 @@ class MetaboxTest extends TestCase
             \BeyondWords\Post\Sync::GENERATE_AUDIO_CRON_HOOK,
             [$postId]
         );
+        wp_delete_post($postId, true);
+    }
+
+    /**
+     * Cron has already dequeued a running job, so the pending flag alone must keep the spinner.
+     *
+     * @test
+     */
+    public function awaiting_generation_embed_renders_a_loading_state_while_the_job_runs()
+    {
+        $postId = self::factory()->post->create([
+            'post_status' => 'publish',
+            'post_title'  => 'MetaboxTest::awaiting_generation_embed_renders_a_loading_state_while_the_job_runs',
+        ]);
+
+        update_post_meta($postId, 'beyondwords_project_id', 12345);
+        update_post_meta($postId, \BeyondWords\Post\Sync::GENERATION_PENDING_META_KEY, (string) time());
+
+        $html = $this->capture_output(function () use ($postId) {
+            Metabox::awaiting_generation_embed($postId);
+        });
+
+        $container = (new Crawler($html))->filter('#beyondwords-metabox-player');
+
+        $this->assertSame('1', $container->attr('data-await-content'));
+        $this->assertStringContainsString('Generating', $container->text());
+
         wp_delete_post($postId, true);
     }
 

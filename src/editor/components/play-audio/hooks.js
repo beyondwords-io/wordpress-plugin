@@ -223,10 +223,31 @@ export function useBeyondWordsPlayer( {
 }
 
 /**
+ * Whether post meta holds what the player needs: a content ID, or a project ID for Magic Embed.
+ *
+ * Legacy `podcast_id` keys are recognised so upgraded posts still preview.
+ *
+ * @param {Object} meta Post meta.
+ *
+ * @return {boolean} True when the player can load.
+ */
+export function hasPlayerContent( meta = {} ) {
+	const contentId =
+		meta.beyondwords_content_id ||
+		meta.beyondwords_podcast_id ||
+		meta.speechkit_podcast_id;
+
+	if ( meta.beyondwords_integration_method === 'client-side' ) {
+		return Boolean( meta.beyondwords_project_id );
+	}
+
+	return Boolean( meta.beyondwords_project_id && contentId );
+}
+
+/**
  * Whether the post has everything the BeyondWords player needs to load a preview.
  *
- * Pure selector (usable in `useSelect`/`withSelect`, unit-testable). Legacy
- * `podcast_id` keys are recognised so upgraded posts still preview.
+ * Pure selector (usable in `useSelect`/`withSelect`, unit-testable).
  *
  * @param {Function} select Redux-style select() from `@wordpress/data`.
  *
@@ -235,29 +256,9 @@ export function useBeyondWordsPlayer( {
 export function selectHasPlayAudioAction( select ) {
 	const { getEditedPostAttribute } = select( 'core/editor' );
 
-	const status = getEditedPostAttribute( 'status' );
-	const projectId = getEditedPostAttribute( 'meta' ).beyondwords_project_id;
-	const integrationMethod =
-		getEditedPostAttribute( 'meta' ).beyondwords_integration_method;
-
-	const beyondwordsContentId =
-		getEditedPostAttribute( 'meta' ).beyondwords_content_id;
-	const beyondwordsPodcastId =
-		getEditedPostAttribute( 'meta' ).beyondwords_podcast_id;
-	const speechkitPodcastId =
-		getEditedPostAttribute( 'meta' ).speechkit_podcast_id;
-
-	const contentId =
-		beyondwordsContentId || beyondwordsPodcastId || speechkitPodcastId;
-
-	const isClientSide = integrationMethod === 'client-side';
-
-	const hasClientSideContent = isClientSide && projectId;
-
-	const hasRestApiContent = ! isClientSide && projectId && contentId;
-
-	return Boolean(
-		status !== 'pending' && ( hasClientSideContent || hasRestApiContent )
+	return (
+		getEditedPostAttribute( 'status' ) !== 'pending' &&
+		hasPlayerContent( getEditedPostAttribute( 'meta' ) )
 	);
 }
 

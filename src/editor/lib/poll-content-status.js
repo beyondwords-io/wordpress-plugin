@@ -38,6 +38,13 @@ export const DEFAULT_INTERVAL_MS = 3000;
 export const DEFAULT_TIMEOUT_MS = 120000;
 
 /**
+ * Growth of the poll interval per tick once backing off.
+ *
+ * @type {number}
+ */
+export const BACKOFF_FACTOR = 1.5;
+
+/**
  * Build an `AbortError` that callers can recognise and swallow.
  *
  * @return {Error} An error whose `name` is `'AbortError'`.
@@ -85,19 +92,25 @@ function sleep( ms, signal ) {
  * Chained `setTimeout` (not `setInterval`) so a slow request never overlaps the
  * next tick; one transient fetch failure counts as a non-terminal tick.
  *
- * @param {Object}       options             Options.
- * @param {Function}     options.fetchStatus `() => Promise<{ status: string }>`.
- *                                           Fetches the content object.
- * @param {Function=}    options.onTick      Called with the current status on
- *                                           each non-terminal poll.
- * @param {Function=}    options.isHidden    `() => boolean`. When it returns
- *                                           true the upstream call is skipped
- *                                           for that cycle (throttle background
- *                                           tabs — each poll is an uncached
- *                                           upstream API call).
- * @param {AbortSignal=} options.signal      Abort signal to stop polling.
- * @param {number=}      options.intervalMs  Delay between polls.
- * @param {number=}      options.timeoutMs   Overall time budget.
+ * @param {Object}        options                Options.
+ * @param {Function}      options.fetchStatus    `() => Promise<{ status: string }>`.
+ *                                               Fetches the content object.
+ * @param {Function=}     options.onTick         Called with the current status on
+ *                                               each non-terminal poll.
+ * @param {Function=}     options.isHidden       `() => boolean`. When it returns
+ *                                               true the upstream call is skipped
+ *                                               for that cycle (throttle background
+ *                                               tabs — each poll is an uncached
+ *                                               upstream API call).
+ * @param {AbortSignal=}  options.signal         Abort signal to stop polling.
+ * @param {number=}       options.intervalMs     Delay between polls.
+ * @param {number=}       options.timeoutMs      Overall time budget.
+ * @param {number=}       options.backoffAfterMs Visible time after which the
+ *                                               interval grows by
+ *                                               `BACKOFF_FACTOR` per tick.
+ * @param {number=}       options.maxIntervalMs  Cap on the grown interval.
+ * @param {(() => void)=} options.onBackoff      Called once, when backing off
+ *                                               starts.
  *
  * @return {Promise<{status: (string|undefined), timedOut: boolean}>} Last-seen
  *         status; `timedOut` is true when the budget elapsed while non-terminal.
@@ -109,10 +122,32 @@ export async function pollContentStatus( {
 	signal,
 	intervalMs = DEFAULT_INTERVAL_MS,
 	timeoutMs = DEFAULT_TIMEOUT_MS,
+	backoffAfterMs = Infinity,
+	maxIntervalMs = intervalMs,
+	onBackoff,
 } ) {
 	const start = Date.now();
 	let lastStatus;
 	let hiddenMs = 0;
+	let delayMs = intervalMs;
+	let isBackingOff = false;
+
+	const visibleMs = () => Date.now() - start - hiddenMs;
+
+	const nextDelay = () => {
+		if ( visibleMs() < backoffAfterMs ) {
+			return intervalMs;
+		}
+
+		if ( ! isBackingOff ) {
+			isBackingOff = true;
+			if ( typeof onBackoff === 'function' ) {
+				onBackoff();
+			}
+		}
+
+		return Math.min( delayMs * BACKOFF_FACTOR, maxIntervalMs );
+	};
 
 	// Loop terminates via: terminal status (return), budget elapsed (return),
 	// or abort (throw). The `while ( true )` body always awaits, so it can't spin.
@@ -123,13 +158,13 @@ export async function pollContentStatus( {
 
 		// The budget measures *visible* time: a backgrounded tab must resume
 		// polling on return rather than time out having never checked.
-		if ( Date.now() - start - hiddenMs >= timeoutMs ) {
+		if ( visibleMs() >= timeoutMs ) {
 			return { status: lastStatus, timedOut: true };
 		}
 
 		if ( typeof isHidden === 'function' && isHidden() ) {
 			const hiddenAt = Date.now();
-			await sleep( intervalMs, signal );
+			await sleep( delayMs, signal );
 			hiddenMs += Date.now() - hiddenAt;
 			continue;
 		}
@@ -140,7 +175,8 @@ export async function pollContentStatus( {
 			status = response?.status;
 		} catch {
 			// Transient failure — keep polling.
-			await sleep( intervalMs, signal );
+			delayMs = nextDelay();
+			await sleep( delayMs, signal );
 			continue;
 		}
 
@@ -154,7 +190,8 @@ export async function pollContentStatus( {
 			onTick( status );
 		}
 
-		await sleep( intervalMs, signal );
+		delayMs = nextDelay();
+		await sleep( delayMs, signal );
 	}
 }
 

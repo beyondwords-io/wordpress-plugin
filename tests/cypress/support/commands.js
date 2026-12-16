@@ -419,6 +419,33 @@ Cypress.Commands.add( 'hasAdminPlayerInstances', ( num = 1 ) => {
 	cy.get( '.beyondwords-player-box-wrapper' ).should( 'exist' );
 } );
 
+/**
+ * Record `new BeyondWords.Player()` calls in `win.__beyondwordsPlayerCalls`.
+ *
+ * Pinned with a no-op setter because the classic metabox still loads the real
+ * SDK, which would otherwise replace the stub when it executes. Only attaches to
+ * pages loaded by cy.visit(), not to form-submit navigations.
+ */
+Cypress.Commands.add( 'stubPlayerSdk', () => {
+	cy.on( 'window:before:load', ( win ) => {
+		win.__beyondwordsPlayerCalls = [];
+		const stub = {
+			Player: class {
+				constructor( params ) {
+					win.__beyondwordsPlayerCalls.push( params );
+				}
+
+				destroy() {}
+			},
+		};
+		Object.defineProperty( win, 'BeyondWords', {
+			configurable: true,
+			get: () => stub,
+			set: () => {},
+		} );
+	} );
+} );
+
 Cypress.Commands.add( 'hasPlayerInstances', ( num = 1, params = {} ) => {
 	if ( num < 0 ) {
 		throw new Error( 'Number of player instances cannot be negative.' );

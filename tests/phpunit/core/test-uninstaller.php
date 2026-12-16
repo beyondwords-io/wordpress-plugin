@@ -135,6 +135,7 @@ class UninstallerTest extends TestCase
             '_speechkit_text'           => '_speechkit_text',
             // Left behind by a request that fatalled mid-create.
             \BeyondWords\Post\Sync::CREATE_LOCK_META_KEY => '1234567890',
+            \BeyondWords\Post\Sync::GENERATION_PENDING_META_KEY => '1234567890',
         ];
 
         $postIds = self::factory()->post->create_many($numPosts, [

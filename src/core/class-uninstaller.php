@@ -120,8 +120,11 @@ class Uninstaller {
 	public static function cleanup_custom_fields(): int {
 		global $wpdb;
 
-		// The create lock is absent from the key list, but a fatal can strand a row.
-		$fields = array_merge( Utils::get_post_meta_keys( 'all' ), [ \BeyondWords\Post\Sync::CREATE_LOCK_META_KEY ] );
+		// The create lock and pending flag are absent from the key list, but a fatal can strand a row.
+		$fields = array_merge(
+			Utils::get_post_meta_keys( 'all' ),
+			[ \BeyondWords\Post\Sync::CREATE_LOCK_META_KEY, \BeyondWords\Post\Sync::GENERATION_PENDING_META_KEY ]
+		);
 		$total  = 0;
 
 		foreach ( $fields as $field ) {
