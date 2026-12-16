@@ -637,7 +637,7 @@ class Sync {
 			return;
 		}
 
-		// Dropped, not refused: the block editor resends every meta key on each save.
+		// Dropped, not refused: the block editor resends every meta key whenever any meta is edited.
 		$request['meta'] = array_diff_key( $meta, array_flip( self::LINK_META_KEYS ) );
 	}
 

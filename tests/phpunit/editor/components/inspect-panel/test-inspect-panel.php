@@ -261,7 +261,7 @@ class InspectTest extends TestCase
     /**
      * @test
      */
-    public function rest_api_permission_needs_the_site_or_post_project_id()
+    public function rest_api_permission_fetches_new_content_only_from_the_site_project()
     {
         update_option('beyondwords_project_id', '123');
 
@@ -270,14 +270,18 @@ class InspectTest extends TestCase
 
         wp_set_current_user($authorId);
 
-        $request = $this->content_request(999, self::CONTENT_UUID, $postId);
-        $this->assertFalse(InspectPanel::rest_api_permission($request), 'Another project is refused');
-
         update_post_meta($postId, 'beyondwords_project_id', '999');
-        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The post\'s own project is allowed');
 
-        $request = $this->content_request(123, self::CONTENT_UUID, $postId);
-        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The site\'s project is still allowed');
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(123, self::CONTENT_UUID, $postId)), 'Fetch from the site\'s project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(999, self::CONTENT_UUID, $postId)), 'Fetch from the post\'s older project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(555, self::CONTENT_UUID, $postId)), 'Fetch from another project');
+
+        // The player poll for content the post already holds, which can predate a project change.
+        update_post_meta($postId, 'beyondwords_content_id', self::CONTENT_UUID);
+
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(999, self::CONTENT_UUID, $postId)), 'Poll in the post\'s own project');
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(123, self::CONTENT_UUID, $postId)), 'Poll in the site\'s project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(555, self::CONTENT_UUID, $postId)), 'Poll in another project');
 
         wp_set_current_user(0);
         delete_option('beyondwords_project_id');

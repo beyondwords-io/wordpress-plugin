@@ -54,7 +54,7 @@ class ContentId {
 	 */
 	public static function element( $post ) {
 		$content_id       = \BeyondWords\Post\Meta::get_content_id( $post->ID ) ?: '';
-		$project_id       = \BeyondWords\Post\Meta::get_project_id( $post->ID ) ?: get_option( 'beyondwords_project_id', '' );
+		$project_id       = get_option( 'beyondwords_project_id', '' );
 		$post_type        = get_post_type( $post );
 		$post_type_object = $post_type ? get_post_type_object( $post_type ) : null;
 		$rest_base        = ( $post_type_object && ! empty( $post_type_object->rest_base ) ) ? $post_type_object->rest_base : $post_type;

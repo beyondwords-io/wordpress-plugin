@@ -41,15 +41,11 @@ export function ContentId( { wrapper } ) {
 		[]
 	);
 
-	const settingsProjectId = useSelect( () => {
-		const metaProjectId =
-			select( 'core/editor' ).getEditedPostAttribute(
-				'meta'
-			)?.beyondwords_project_id;
-		const settings = select( 'beyondwords/settings' ).getSettings() || {};
-
-		return metaProjectId || settings.projectId;
-	}, [] );
+	// Fetched content always comes from the project set in the plugin settings.
+	const settingsProjectId = useSelect(
+		() => select( 'beyondwords/settings' ).getSettings()?.projectId,
+		[]
+	);
 
 	const restUrl = useSelect(
 		() => select( 'beyondwords/settings' ).getSettings()?.restUrl,

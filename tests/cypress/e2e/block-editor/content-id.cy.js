@@ -110,6 +110,13 @@ context( 'Block Editor: Content ID', () => {
 				metaValue: '1',
 			} );
 
+			// Fetch must replace an older project with the one in the plugin settings.
+			cy.task( 'setPostMeta', {
+				postId,
+				metaKey: 'beyondwords_project_id',
+				metaValue: '999',
+			} );
+
 			cy.visitPostEditorById( postId );
 			cy.openBeyondwordsDataPanel();
 
@@ -144,6 +151,9 @@ context( 'Block Editor: Content ID', () => {
 						'2517'
 					);
 					expect( meta.beyondwords_error_message ).to.equal( '' );
+					expect( meta.beyondwords_project_id ).to.equal(
+						String( Cypress.expose( 'projectId' ) )
+					);
 				} );
 
 			cy.visitPostEditorById( postId );

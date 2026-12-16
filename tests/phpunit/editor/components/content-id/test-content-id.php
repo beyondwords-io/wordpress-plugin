@@ -77,8 +77,11 @@ class ContentIdTest extends TestCase
             'post_title' => 'ContentIdTest::elementRendersWithExistingContentId',
             'meta_input' => [
                 'beyondwords_content_id' => $contentId,
+                'beyondwords_project_id' => '999',
             ],
         ]);
+
+        update_option('beyondwords_project_id', '123');
 
         $html = $this->capture_output(function () use ($post) {
             ContentId::element($post);
@@ -88,6 +91,11 @@ class ContentIdTest extends TestCase
 
         $input = $crawler->filter('#beyondwords_content_id');
         $this->assertSame($contentId, $input->attr('value'));
+
+        // Fetch looks up new content in the settings project, not the post's older one.
+        $this->assertSame('123', $crawler->filter('#beyondwords__content-id--fetch')->attr('data-project-id'));
+
+        delete_option('beyondwords_project_id');
 
         wp_delete_post($post->ID, true);
     }

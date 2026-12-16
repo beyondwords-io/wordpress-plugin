@@ -337,7 +337,7 @@ class InspectPanel {
 	}
 
 	/**
-	 * Allow the lookup for a post the user can edit: any content with publish rights, else only the post's own.
+	 * Allow the lookup for a post the user can edit: its own content, or, with publish rights, new content in the site's project.
 	 *
 	 * @since 7.3.0
 	 **/
@@ -348,20 +348,21 @@ class InspectPanel {
 			return false;
 		}
 
-		// The API key is not tied to one project, so only proxy the site's or the post's own.
-		$project_id = absint( $request['projectId'] ?? 0 );
-		$allowed    = [
-			absint( get_option( 'beyondwords_project_id' ) ),
-			absint( \BeyondWords\Post\Meta::get_project_id( $post_id ) ),
-		];
+		$project_id     = absint( $request['projectId'] ?? 0 );
+		$beyondwords_id = (string) ( $request['beyondwordsId'] ?? '' );
+		$site_project   = absint( get_option( 'beyondwords_project_id' ) );
 
-		if ( $project_id < 1 || ! in_array( $project_id, $allowed, true ) ) {
+		if ( $project_id < 1 || '' === $beyondwords_id ) {
 			return false;
 		}
 
-		// Fetch looks up any ID; the player poll only ever asks for the post's own.
-		return \BeyondWords\Post\Sync::can_link_content( $post_id )
-			|| (string) ( $request['beyondwordsId'] ?? '' ) === (string) \BeyondWords\Post\Meta::get_content_id( $post_id );
+		// The player poll asks for the post's own content, which can predate a project change.
+		if ( $beyondwords_id === (string) \BeyondWords\Post\Meta::get_content_id( $post_id ) ) {
+			return in_array( $project_id, [ $site_project, absint( \BeyondWords\Post\Meta::get_project_id( $post_id ) ) ], true );
+		}
+
+		// Fetch links new content, which must come from the project set in the plugin settings.
+		return $project_id === $site_project && \BeyondWords\Post\Sync::can_link_content( $post_id );
 	}
 
 	/**
