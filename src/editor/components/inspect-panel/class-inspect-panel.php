@@ -314,7 +314,7 @@ class InspectPanel {
 	 * Register REST API routes.
 	 *
 	 * @since 6.0.0 Make static.
-	 * @since 7.2.1 Require the ID of the post being edited, and check the user can edit it.
+	 * @since 7.3.0 Require the ID of the post being edited, and check the user can edit it.
 	 **/
 	public static function rest_api_init_callback() {
 		register_rest_route(
@@ -343,7 +343,7 @@ class InspectPanel {
 	 * site-wide capability such as edit_posts would let a contributor read
 	 * content for posts they cannot edit.
 	 *
-	 * @since 7.2.1
+	 * @since 7.3.0
 	 *
 	 * @param \WP_REST_Request $request The REST request object.
 	 *
@@ -373,7 +373,7 @@ class InspectPanel {
 	/**
 	 * The content fields the current user may read for this ID; empty when the lookup is refused.
 	 *
-	 * @since 7.2.1
+	 * @since 7.3.0
 	 */
 	private static function readable_fields( string $beyondwords_id, int $post_id ): array {
 		// The post type's own capability, so pages and custom post types are covered.
@@ -397,7 +397,7 @@ class InspectPanel {
 	 * Fetches a content object from the BeyondWords REST API.
 	 *
 	 * @since 6.0.0 Make static.
-	 * @since 7.2.1 Return only the fields the editors read.
+	 * @since 7.3.0 Return only the fields the editors read.
 	 *
 	 * @param \WP_REST_Request $request The REST request object.
 	 *
