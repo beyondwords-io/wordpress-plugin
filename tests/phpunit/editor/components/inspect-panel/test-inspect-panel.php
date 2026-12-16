@@ -215,11 +215,24 @@ class InspectTest extends TestCase
         $this->assertTrue(is_wp_error(InspectPanel::rest_api_response($request)));
     }
 
+    private const CONTENT_UUID = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
+
+    private function content_request($projectId, $beyondwordsId, $postId): \WP_REST_Request
+    {
+        $request = new \WP_REST_Request('GET', "/beyondwords/v1/projects/{$projectId}/content/{$beyondwordsId}");
+        $request->set_url_params(['projectId' => (string) $projectId, 'beyondwordsId' => (string) $beyondwordsId]);
+        $request->set_param('postId', $postId);
+
+        return $request;
+    }
+
     /**
      * @test
      */
     public function rest_api_permission_needs_edit_post_for_the_post()
     {
+        update_option('beyondwords_project_id', '123');
+
         $authorId      = self::factory()->user->create(['role' => 'author']);
         $contributorId = self::factory()->user->create(['role' => 'contributor']);
         $postId        = self::factory()->post->create([
@@ -227,8 +240,7 @@ class InspectTest extends TestCase
             'post_status' => 'publish',
         ]);
 
-        $request = new \WP_REST_Request('GET', '/beyondwords/v1/projects/123/content/abc');
-        $request->set_param('postId', $postId);
+        $request = $this->content_request(123, self::CONTENT_UUID, $postId);
 
         wp_set_current_user($authorId);
         $this->assertTrue(InspectPanel::rest_api_permission($request), 'The author can edit their own post');
@@ -242,6 +254,108 @@ class InspectTest extends TestCase
         $request->set_param('postId', 0);
         $this->assertFalse(InspectPanel::rest_api_permission($request), 'A missing post ID is refused');
 
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_needs_the_site_or_post_project_id()
+    {
+        update_option('beyondwords_project_id', '123');
+
+        $authorId = self::factory()->user->create(['role' => 'author']);
+        $postId   = self::factory()->post->create(['post_author' => $authorId]);
+
+        wp_set_current_user($authorId);
+
+        $request = $this->content_request(999, self::CONTENT_UUID, $postId);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'Another project is refused');
+
+        update_post_meta($postId, 'beyondwords_project_id', '999');
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The post\'s own project is allowed');
+
+        $request = $this->content_request(123, self::CONTENT_UUID, $postId);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The site\'s project is still allowed');
+
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_limits_guessable_ids()
+    {
+        update_option('beyondwords_project_id', '123');
+
+        $authorId = self::factory()->user->create(['role' => 'author']);
+        $editorId = self::factory()->user->create(['role' => 'editor']);
+        $postId   = self::factory()->post->create(['post_author' => $authorId]);
+
+        // A source ID is a post ID, so it can be guessed.
+        $request = $this->content_request(123, '42', $postId);
+
+        wp_set_current_user($authorId);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'An author cannot look up a source ID');
+
+        wp_set_current_user($editorId);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'An editor can look up a source ID');
+
+        // A legacy numeric content ID stored on the post must still poll.
+        update_post_meta($postId, 'beyondwords_content_id', '42');
+        wp_set_current_user($authorId);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The post\'s own ID is allowed');
+
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_response_returns_only_the_fields_the_editors_read()
+    {
+        $filter = static fn() => [
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'body'     => wp_json_encode([
+                'id'            => self::CONTENT_UUID,
+                'status'        => 'processed',
+                'preview_token' => 'token',
+                'language'      => 'en_US',
+                'body_voice_id' => 3,
+                'title'         => 'A private title',
+                'body'          => '<p>Private text</p>',
+                'source_id'     => '42',
+            ]),
+        ];
+        add_filter('pre_http_request', $filter);
+
+        $authorId = self::factory()->user->create(['role' => 'author']);
+        $postId   = self::factory()->post->create(['post_author' => $authorId]);
+        wp_set_current_user($authorId);
+
+        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $postId))->get_data();
+
+        $this->assertSame(
+            [
+                'id'            => self::CONTENT_UUID,
+                'status'        => 'processed',
+                'preview_token' => 'token',
+                'language'      => 'en_US',
+                'body_voice_id' => 3,
+                'project_id'    => '123',
+            ],
+            $data
+        );
+
+        // The post's own guessable ID gets its status and nothing to play it with.
+        $data = InspectPanel::rest_api_response($this->content_request(123, '42', $postId))->get_data();
+
+        $this->assertSame(['status' => 'processed', 'project_id' => '123'], $data);
+
+        remove_filter('pre_http_request', $filter);
         wp_set_current_user(0);
     }
 
@@ -263,7 +377,7 @@ class InspectTest extends TestCase
             'post_status' => 'publish',
         ]);
 
-        $path = '/beyondwords/v1/projects/123/content/abc';
+        $path = '/beyondwords/v1/projects/123/content/' . self::CONTENT_UUID;
 
         wp_set_current_user($contributorId);
 

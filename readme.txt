@@ -111,6 +111,7 @@ Release date: TBC
 **Fixes**
 
 * [#664](https://github.com/beyondwords-io/wordpress-plugin/pull/664) Only users who can edit a post can look up its BeyondWords content from the editor.
+    * Fetching a Content ID by source ID now needs permission to edit others' posts. Authors and contributors can still fetch by content UUID.
 
 **Compatibility**
 

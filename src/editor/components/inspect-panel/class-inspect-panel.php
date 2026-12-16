@@ -341,7 +341,7 @@ class InspectPanel {
 	 *
 	 * The route proxies the BeyondWords API with the site's API key, so a
 	 * site-wide capability such as edit_posts would let a contributor read
-	 * content for posts they cannot edit.
+	 * content for posts they cannot edit. See doc/content-lookup-route.md.
 	 *
 	 * @since 7.2.1
 	 *
@@ -352,13 +352,48 @@ class InspectPanel {
 	public static function rest_api_permission( \WP_REST_Request $request ): bool {
 		$post_id = absint( $request['postId'] ?? 0 );
 
-		return $post_id > 0 && current_user_can( 'edit_post', $post_id );
+		if ( $post_id < 1 || ! current_user_can( 'edit_post', $post_id ) ) {
+			return false;
+		}
+
+		$project_id = absint( $request['projectId'] ?? 0 );
+		$allowed    = [
+			absint( get_option( 'beyondwords_project_id' ) ),
+			absint( \BeyondWords\Post\Meta::get_project_id( $post_id ) ),
+		];
+
+		if ( $project_id < 1 || ! in_array( $project_id, $allowed, true ) ) {
+			return false;
+		}
+
+		$beyondwords_id = (string) ( $request['beyondwordsId'] ?? '' );
+
+		// A guessable ID is allowed only as the post's own, so its player can still poll.
+		return self::can_read_content_details( $beyondwords_id, $post_id )
+			|| $beyondwords_id === (string) \BeyondWords\Post\Meta::get_content_id( $post_id );
+	}
+
+	/**
+	 * Whether the lookup may return the content's ID and preview token, not just its status.
+	 *
+	 * @since 7.2.1
+	 */
+	private static function can_read_content_details( string $beyondwords_id, int $post_id ): bool {
+		// Content UUIDs can't be guessed; source IDs and legacy numeric IDs can.
+		if ( wp_is_uuid( strtolower( $beyondwords_id ) ) ) {
+			return true;
+		}
+
+		$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
+
+		return $post_type && current_user_can( $post_type->cap->edit_others_posts );
 	}
 
 	/**
 	 * Fetches a content object from the BeyondWords REST API.
 	 *
 	 * @since 6.0.0 Make static.
+	 * @since 7.2.1 Return only the fields the editors read.
 	 *
 	 * @param \WP_REST_Request $request The REST request object.
 	 *
@@ -427,6 +462,13 @@ class InspectPanel {
 			);
 		}
 
+		$post_id = absint( $request['postId'] ?? 0 );
+		$fields  = self::can_read_content_details( (string) $beyondwords_id, $post_id )
+			? [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ]
+			: [ 'status' ];
+
+		// The full object holds the post's title and body text.
+		$data               = array_intersect_key( $data, array_flip( $fields ) );
 		$data['project_id'] = $project_id;
 
 		return rest_ensure_response( $data );
