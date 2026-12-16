@@ -16,13 +16,13 @@
 	 * Mirror of src/editor/lib/poll-content-status.js, inlined because this
 	 * classic-editor script is enqueued raw (not built) and cannot `import`.
 	 *
-	 * @param {Object}   options               Options.
-	 * @param {Function} options.fetchStatus   () => Promise<{ status }>.
-	 * @param {Function} [options.onTick]      Called per non-terminal poll.
-	 * @param {Function} [options.isHidden]    () => boolean; skip the call when true.
-	 * @param {Function} [options.isCancelled] () => boolean; stop polling when true.
-	 * @param {number}   [options.intervalMs]  Delay between polls.
-	 * @param {number}   [options.timeoutMs]   Overall time budget.
+	 * @param {Object}                          options               Options.
+	 * @param {() => Promise<{status: string}>} options.fetchStatus   Fetches the content status.
+	 * @param {() => void}                      [options.onTick]      Called per non-terminal poll.
+	 * @param {() => boolean}                   [options.isHidden]    Skip the call when true.
+	 * @param {() => boolean}                   [options.isCancelled] Stop polling when true.
+	 * @param {number}                          [options.intervalMs]  Delay between polls.
+	 * @param {number}                          [options.timeoutMs]   Overall time budget.
 	 * @return {Promise<{status: (string|undefined), timedOut: boolean}>} Result;
 	 *         a superseded (cancelled) poll stops without resolving.
 	 */
