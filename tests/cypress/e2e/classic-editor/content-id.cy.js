@@ -161,7 +161,10 @@ context( 'Classic Editor: Content ID', () => {
 		} ).then( ( postId ) => {
 			cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
 
-			cy.wait( '@pollContent' );
+			// The route refuses a lookup without the post being edited.
+			cy.wait( '@pollContent' )
+				.its( 'request.url' )
+				.should( 'include', `postId=${ postId }` );
 
 			cy.get(
 				'#beyondwords-metabox-player .spinner.is-active'

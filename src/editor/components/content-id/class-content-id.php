@@ -80,6 +80,7 @@ class ContentId {
 					id="beyondwords__content-id--fetch"
 					class="button"
 					data-project-id="<?php echo esc_attr( $project_id ); ?>"
+					data-post-id="<?php echo esc_attr( $post->ID ); ?>"
 					data-rest-base="<?php echo esc_attr( $rest_base ); ?>"
 				>
 					<?php esc_html_e( 'Fetch', 'speechkit' ); ?>

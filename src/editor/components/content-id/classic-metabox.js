@@ -103,11 +103,13 @@
 	 * The ID of the post being edited, which the content REST route needs to
 	 * check the user can edit it.
 	 *
-	 * @return {string} The post ID, or an empty string if the field is missing.
+	 * @return {string} The post ID, or an empty string if the Fetch button is missing.
 	 */
 	function getPostId() {
-		const postIdInput = document.getElementById( 'post_ID' );
-		return postIdInput ? postIdInput.value : '';
+		const button = document.getElementById(
+			'beyondwords__content-id--fetch'
+		);
+		return ( button && button.getAttribute( 'data-post-id' ) ) || '';
 	}
 
 	/**
@@ -654,8 +656,7 @@
 		const input = document.getElementById( 'beyondwords_content_id' );
 		const contentId = input ? input.value.trim() : '';
 		const projectId = button.getAttribute( 'data-project-id' );
-		const postIdInput = document.getElementById( 'post_ID' );
-		const postId = postIdInput ? postIdInput.value : '';
+		const postId = getPostId();
 
 		if ( ! contentId || ! projectId || ! postId ) {
 			return;

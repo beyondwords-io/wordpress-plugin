@@ -60,6 +60,7 @@ class ContentIdTest extends TestCase
         $button = $crawler->filter('#beyondwords__content-id--fetch');
         $this->assertCount(1, $button);
         $this->assertStringContainsString('Fetch', $button->text());
+        $this->assertSame((string) $post->ID, $button->attr('data-post-id'));
 
         wp_delete_post($post->ID, true);
     }
