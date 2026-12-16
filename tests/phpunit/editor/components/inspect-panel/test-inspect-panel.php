@@ -214,4 +214,191 @@ class InspectTest extends TestCase
 
         $this->assertTrue(is_wp_error(InspectPanel::rest_api_response($request)));
     }
+
+    private const CONTENT_UUID = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
+
+    private function content_request($projectId, $beyondwordsId, $postId): \WP_REST_Request
+    {
+        $request = new \WP_REST_Request('GET', "/beyondwords/v1/projects/{$projectId}/content/{$beyondwordsId}");
+        $request->set_url_params(['projectId' => (string) $projectId, 'beyondwordsId' => (string) $beyondwordsId]);
+        $request->set_param('postId', $postId);
+
+        return $request;
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_needs_edit_post_for_the_post()
+    {
+        update_option('beyondwords_project_id', '123');
+
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $postId        = self::factory()->post->create([
+            'post_author' => $authorId,
+            'post_status' => 'publish',
+        ]);
+
+        $request = $this->content_request(123, self::CONTENT_UUID, $postId);
+
+        wp_set_current_user($authorId);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The author can edit their own post');
+
+        // A contributor has edit_posts, but cannot edit someone else's published post.
+        wp_set_current_user($contributorId);
+        $this->assertTrue(current_user_can('edit_posts'));
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'edit_posts alone is not enough');
+
+        wp_set_current_user($authorId);
+        $request->set_param('postId', 0);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'A missing post ID is refused');
+
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_fetches_new_content_only_from_the_site_project()
+    {
+        update_option('beyondwords_project_id', '123');
+
+        $authorId = self::factory()->user->create(['role' => 'author']);
+        $postId   = self::factory()->post->create(['post_author' => $authorId]);
+
+        wp_set_current_user($authorId);
+
+        update_post_meta($postId, 'beyondwords_project_id', '999');
+
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(123, self::CONTENT_UUID, $postId)), 'Fetch from the site\'s project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(999, self::CONTENT_UUID, $postId)), 'Fetch from the post\'s older project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(555, self::CONTENT_UUID, $postId)), 'Fetch from another project');
+
+        // The player poll for content the post already holds, which can predate a project change.
+        update_post_meta($postId, 'beyondwords_content_id', self::CONTENT_UUID);
+
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(999, self::CONTENT_UUID, $postId)), 'Poll in the post\'s own project');
+        $this->assertTrue(InspectPanel::rest_api_permission($this->content_request(123, self::CONTENT_UUID, $postId)), 'Poll in the site\'s project');
+        $this->assertFalse(InspectPanel::rest_api_permission($this->content_request(555, self::CONTENT_UUID, $postId)), 'Poll in another project');
+
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_permission_needs_publish_rights_for_content_the_post_does_not_hold()
+    {
+        update_option('beyondwords_project_id', '123');
+
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $authorPost    = self::factory()->post->create(['post_author' => $authorId]);
+        $draft         = self::factory()->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
+
+        wp_set_current_user($authorId);
+        $this->assertTrue(
+            InspectPanel::rest_api_permission($this->content_request(123, '42', $authorPost)),
+            'Fetch: a user who can publish can look up any ID'
+        );
+
+        wp_set_current_user($contributorId);
+        $request = $this->content_request(123, self::CONTENT_UUID, $draft);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'A contributor cannot look up other content');
+
+        update_post_meta($draft, 'beyondwords_content_id', self::CONTENT_UUID);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The player poll: the post\'s own content');
+
+        wp_set_current_user(0);
+        delete_option('beyondwords_project_id');
+    }
+
+    /**
+     * @test
+     */
+    public function rest_api_response_returns_only_the_fields_the_editors_read()
+    {
+        $filter = static fn() => [
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'body'     => wp_json_encode([
+                'id'            => self::CONTENT_UUID,
+                'status'        => 'processed',
+                'preview_token' => 'token',
+                'language'      => 'en_US',
+                'body_voice_id' => 3,
+                'title'         => 'A private title',
+                'body'          => '<p>Private text</p>',
+                'source_id'     => '42',
+            ]),
+        ];
+        add_filter('pre_http_request', $filter);
+
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $authorPost    = self::factory()->post->create(['post_author' => $authorId]);
+        $draft         = self::factory()->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
+
+        wp_set_current_user($authorId);
+        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $authorPost))->get_data();
+
+        $this->assertSame(
+            [
+                'id'            => self::CONTENT_UUID,
+                'status'        => 'processed',
+                'preview_token' => 'token',
+                'language'      => 'en_US',
+                'body_voice_id' => 3,
+                'project_id'    => '123',
+            ],
+            $data
+        );
+
+        // Without publish rights the route only serves the player poll.
+        wp_set_current_user($contributorId);
+        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $draft))->get_data();
+
+        $this->assertSame(['status' => 'processed', 'project_id' => '123'], $data);
+
+        remove_filter('pre_http_request', $filter);
+        wp_set_current_user(0);
+    }
+
+    /**
+     * @test
+     */
+    public function inspect_route_requires_a_post_id_the_user_can_edit()
+    {
+        global $wp_rest_server;
+        $server = $wp_rest_server = new \WP_REST_Server();
+
+        add_action('rest_api_init', [InspectPanel::class, 'rest_api_init_callback']);
+        do_action('rest_api_init');
+
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $postId        = self::factory()->post->create([
+            'post_author' => $authorId,
+            'post_status' => 'publish',
+        ]);
+
+        $path = '/beyondwords/v1/projects/123/content/' . self::CONTENT_UUID;
+
+        wp_set_current_user($contributorId);
+
+        // No postId: the route's arguments reject it before any API call.
+        $response = $server->dispatch(new \WP_REST_Request('GET', $path));
+        $this->assertSame(400, $response->get_status());
+
+        // Someone else's post: the permission callback refuses it.
+        $request = new \WP_REST_Request('GET', $path);
+        $request->set_query_params(['postId' => $postId]);
+        $response = $server->dispatch($request);
+        $this->assertSame(403, $response->get_status());
+
+        remove_action('rest_api_init', [InspectPanel::class, 'rest_api_init_callback']);
+        wp_set_current_user(0);
+    }
 }

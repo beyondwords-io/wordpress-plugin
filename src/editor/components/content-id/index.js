@@ -41,18 +41,23 @@ export function ContentId( { wrapper } ) {
 		[]
 	);
 
-	const settingsProjectId = useSelect( () => {
-		const metaProjectId =
-			select( 'core/editor' ).getEditedPostAttribute(
-				'meta'
-			)?.beyondwords_project_id;
-		const settings = select( 'beyondwords/settings' ).getSettings() || {};
-
-		return metaProjectId || settings.projectId;
-	}, [] );
+	// Fetched content always comes from the project set in the plugin settings.
+	const settingsProjectId = useSelect(
+		() => select( 'beyondwords/settings' ).getSettings()?.projectId,
+		[]
+	);
 
 	const restUrl = useSelect(
 		() => select( 'beyondwords/settings' ).getSettings()?.restUrl,
+		[]
+	);
+
+	// How core itself decides between Publish and Submit for Review.
+	const canLink = useSelect(
+		() =>
+			!! select( 'core/editor' ).getCurrentPost()?._links?.[
+				'wp:action-publish'
+			],
 		[]
 	);
 
@@ -71,11 +76,16 @@ export function ContentId( { wrapper } ) {
 
 		setIsLoading( true );
 
+		// Plain permalinks put `?rest_route=` in the REST root.
+		const separator = restUrl?.includes( '?' ) ? '&' : '?';
+
 		try {
 			const response = await fetch(
 				`${ restUrl }beyondwords/v1/projects/${ encodeURIComponent(
 					settingsProjectId
-				) }/content/${ encodeURIComponent( contentId ) }`,
+				) }/content/${ encodeURIComponent(
+					contentId
+				) }${ separator }postId=${ encodeURIComponent( postId ) }`,
 				{
 					credentials: 'same-origin',
 					headers: {
@@ -148,25 +158,34 @@ export function ContentId( { wrapper } ) {
 						label={ __( 'Content ID', 'speechkit' ) }
 						value={ contentId }
 						onChange={ setContentId }
-						disabled={ isLoading }
+						disabled={ isLoading || ! canLink }
+						help={
+							! canLink &&
+							__(
+								'Only users who can publish this post can change the Content ID.',
+								'speechkit'
+							)
+						}
 						__nextHasNoMarginBottom
 						__next40pxDefaultSize
 					/>
 				</FlexItem>
-				<FlexItem>
-					<Button
-						variant="secondary"
-						onClick={ handleFetch }
-						disabled={ isLoading || ! contentId }
-						__next40pxDefaultSize
-					>
-						{ isLoading ? (
-							<Spinner style={ { margin: 0 } } />
-						) : (
-							__( 'Fetch', 'speechkit' )
-						) }
-					</Button>
-				</FlexItem>
+				{ canLink && (
+					<FlexItem>
+						<Button
+							variant="secondary"
+							onClick={ handleFetch }
+							disabled={ isLoading || ! contentId }
+							__next40pxDefaultSize
+						>
+							{ isLoading ? (
+								<Spinner style={ { margin: 0 } } />
+							) : (
+								__( 'Fetch', 'speechkit' )
+							) }
+						</Button>
+					</FlexItem>
+				) }
 			</Flex>
 		</Wrapper>
 	);

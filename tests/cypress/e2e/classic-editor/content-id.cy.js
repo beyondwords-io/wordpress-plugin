@@ -55,6 +55,13 @@ context( 'Classic Editor: Content ID', () => {
 			status: 'draft',
 			postType: 'post',
 		} ).then( ( postId ) => {
+			// Fetch must replace an older project with the one in the plugin settings.
+			cy.task( 'setPostMeta', {
+				postId,
+				metaKey: 'beyondwords_project_id',
+				metaValue: '999',
+			} );
+
 			cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
 
 			cy.intercept( 'POST', '**/wp/v2/posts/**' ).as( 'savePostMeta' );
@@ -96,6 +103,11 @@ context( 'Classic Editor: Content ID', () => {
 				postId,
 				metaKey: 'beyondwords_error_message',
 			} ).should( 'equal', '' );
+
+			cy.task( 'getPostMeta', {
+				postId,
+				metaKey: 'beyondwords_project_id',
+			} ).should( 'equal', String( Cypress.expose( 'projectId' ) ) );
 		} );
 	} );
 
@@ -109,7 +121,7 @@ context( 'Classic Editor: Content ID', () => {
 
 			cy.intercept(
 				'GET',
-				'**/beyondwords/v1/projects/*/content/not-found-content-id',
+				'**/beyondwords/v1/projects/*/content/not-found-content-id*',
 				{
 					statusCode: 404,
 					body: { code: 404, message: 'Not Found' },
@@ -161,7 +173,10 @@ context( 'Classic Editor: Content ID', () => {
 		} ).then( ( postId ) => {
 			cy.visit( `/wp-admin/post.php?post=${ postId }&action=edit` );
 
-			cy.wait( '@pollContent' );
+			// The route refuses a lookup without the post being edited.
+			cy.wait( '@pollContent' )
+				.its( 'request.url' )
+				.should( 'include', `postId=${ postId }` );
 
 			cy.get(
 				'#beyondwords-metabox-player .spinner.is-active'

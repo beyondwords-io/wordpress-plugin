@@ -60,6 +60,7 @@ class ContentIdTest extends TestCase
         $button = $crawler->filter('#beyondwords__content-id--fetch');
         $this->assertCount(1, $button);
         $this->assertStringContainsString('Fetch', $button->text());
+        $this->assertSame((string) $post->ID, $button->attr('data-post-id'));
 
         wp_delete_post($post->ID, true);
     }
@@ -76,8 +77,11 @@ class ContentIdTest extends TestCase
             'post_title' => 'ContentIdTest::elementRendersWithExistingContentId',
             'meta_input' => [
                 'beyondwords_content_id' => $contentId,
+                'beyondwords_project_id' => '999',
             ],
         ]);
+
+        update_option('beyondwords_project_id', '123');
 
         $html = $this->capture_output(function () use ($post) {
             ContentId::element($post);
@@ -87,6 +91,11 @@ class ContentIdTest extends TestCase
 
         $input = $crawler->filter('#beyondwords_content_id');
         $this->assertSame($contentId, $input->attr('value'));
+
+        // Fetch looks up new content in the settings project, not the post's older one.
+        $this->assertSame('123', $crawler->filter('#beyondwords__content-id--fetch')->attr('data-project-id'));
+
+        delete_option('beyondwords_project_id');
 
         wp_delete_post($post->ID, true);
     }
@@ -146,6 +155,45 @@ class ContentIdTest extends TestCase
         $this->assertSame($expect, get_post_meta($postId, 'beyondwords_content_id', true));
 
         wp_delete_post($postId, true);
+    }
+
+    /**
+     * @test
+     */
+    public function only_users_who_can_publish_can_link_content()
+    {
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $post          = self::factory()->post->create_and_get(['post_author' => $contributorId]);
+
+        update_post_meta($post->ID, 'beyondwords_content_id', 'generated-by-the-plugin');
+
+        $_POST['beyondwords_content_id_nonce'] = wp_create_nonce('beyondwords_content_id');
+        $_POST['beyondwords_content_id']       = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
+
+        // capture_output() accumulates, so buffer each render separately.
+        $render = function () use ($post) {
+            ob_start();
+            ContentId::element($post);
+
+            return new Crawler(ob_get_clean());
+        };
+
+        // setUp() signs in an administrator.
+        $crawler = $render();
+        $this->assertNull($crawler->filter('#beyondwords_content_id')->attr('readonly'));
+        $this->assertNull($crawler->filter('#beyondwords__content-id--fetch')->attr('disabled'));
+
+        wp_set_current_user($contributorId);
+
+        $crawler = $render();
+        $this->assertNotNull($crawler->filter('#beyondwords_content_id')->attr('readonly'));
+        $this->assertNotNull($crawler->filter('#beyondwords__content-id--fetch')->attr('disabled'));
+        $this->assertStringContainsString('Only users who can publish', $crawler->filter('.description')->text());
+
+        ContentId::save($post->ID);
+        $this->assertSame('generated-by-the-plugin', get_post_meta($post->ID, 'beyondwords_content_id', true));
+
+        wp_delete_post($post->ID, true);
     }
 
     public function save_provider()

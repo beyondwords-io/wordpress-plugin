@@ -108,6 +108,11 @@ Yes. The plugin normally connects WordPress to BeyondWords through our REST API.
 
 Release date: TBC
 
+**Fixes**
+
+* [#664](https://github.com/beyondwords-io/wordpress-plugin/pull/664) Only users who can edit a post can look up its BeyondWords content from the editor.
+    * Linking a post to existing audio, with the Content ID field or Fetch, now needs permission to publish the post. Contributors can no longer do it.
+
 **Compatibility**
 
 * [#670](https://github.com/beyondwords-io/wordpress-plugin/pull/670) Tested up to WordPress 7.2.

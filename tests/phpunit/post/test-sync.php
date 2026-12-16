@@ -755,6 +755,54 @@ class SyncTest extends TestCase
 
     /**
      * @test
+     */
+    public function rest_save_ignores_link_meta_from_users_who_cannot_publish()
+    {
+        global $wp_rest_server;
+        $server = $wp_rest_server = new \WP_REST_Server;
+        do_action('rest_api_init');
+
+        Sync::register_meta();
+
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+
+        // What the block editor sends: every meta key, edited or not.
+        $meta = [
+            'beyondwords_content_id' => '9279c9e0-e0b5-4789-9040-f44478ed3e9e',
+            'beyondwords_project_id' => '999',
+            'beyondwords_output'     => 'video',
+        ];
+
+        foreach ([$contributorId => false, $authorId => true] as $userId => $canLink) {
+            wp_set_current_user($userId);
+
+            $postId = self::factory()->post->create(['post_author' => $userId, 'post_status' => 'draft']);
+
+            $request = new \WP_REST_Request('POST', "/wp/v2/posts/{$postId}");
+            $request->set_header('content-type', 'application/json');
+            $request->set_body(wp_json_encode(['meta' => $meta]));
+
+            $this->assertSame(200, $server->dispatch($request)->get_status(), 'The save itself always succeeds');
+            $this->assertSame('video', get_post_meta($postId, 'beyondwords_output', true));
+            $this->assertSame($canLink, Sync::can_link_content($postId));
+            $this->assertSame(
+                $canLink ? $meta['beyondwords_content_id'] : '',
+                get_post_meta($postId, 'beyondwords_content_id', true)
+            );
+            $this->assertSame(
+                $canLink ? $meta['beyondwords_project_id'] : '',
+                get_post_meta($postId, 'beyondwords_project_id', true)
+            );
+
+            wp_delete_post($postId, true);
+        }
+
+        wp_set_current_user(0);
+    }
+
+    /**
+     * @test
      * @dataProvider prepare_rest_meta_value_provider
      */
     public function prepare_rest_meta_value($expect, $value)

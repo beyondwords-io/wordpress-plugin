@@ -54,10 +54,11 @@ class ContentId {
 	 */
 	public static function element( $post ) {
 		$content_id       = \BeyondWords\Post\Meta::get_content_id( $post->ID ) ?: '';
-		$project_id       = \BeyondWords\Post\Meta::get_project_id( $post->ID ) ?: get_option( 'beyondwords_project_id', '' );
+		$project_id       = get_option( 'beyondwords_project_id', '' );
 		$post_type        = get_post_type( $post );
 		$post_type_object = $post_type ? get_post_type_object( $post_type ) : null;
 		$rest_base        = ( $post_type_object && ! empty( $post_type_object->rest_base ) ) ? $post_type_object->rest_base : $post_type;
+		$can_link         = \BeyondWords\Post\Sync::can_link_content( $post->ID );
 
 		wp_nonce_field( 'beyondwords_content_id', 'beyondwords_content_id_nonce' );
 		?>
@@ -73,6 +74,7 @@ class ContentId {
 				name="beyondwords_content_id"
 				class="beyondwords-metabox-content-id__input"
 				value="<?php echo esc_attr( $content_id ); ?>"
+				<?php wp_readonly( ! $can_link ); ?>
 			/>
 			<div class="beyondwords-metabox-content-id__actions">
 				<button
@@ -80,11 +82,18 @@ class ContentId {
 					id="beyondwords__content-id--fetch"
 					class="button"
 					data-project-id="<?php echo esc_attr( $project_id ); ?>"
+					data-post-id="<?php echo esc_attr( $post->ID ); ?>"
 					data-rest-base="<?php echo esc_attr( $rest_base ); ?>"
+					<?php disabled( ! $can_link ); ?>
 				>
 					<?php esc_html_e( 'Fetch', 'speechkit' ); ?>
 				</button>
 			</div>
+			<?php if ( ! $can_link ) : ?>
+				<p class="description">
+					<?php esc_html_e( 'Only users who can publish this post can change the Content ID.', 'speechkit' ); ?>
+				</p>
+			<?php endif; ?>
 		</div>
 		<?php
 	}
@@ -112,7 +121,7 @@ class ContentId {
 			return $post_id;
 		}
 
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( ! current_user_can( 'edit_post', $post_id ) || ! \BeyondWords\Post\Sync::can_link_content( $post_id ) ) {
 			return $post_id;
 		}
 
