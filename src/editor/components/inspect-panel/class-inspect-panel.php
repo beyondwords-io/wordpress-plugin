@@ -337,17 +337,9 @@ class InspectPanel {
 	}
 
 	/**
-	 * Allow the content lookup only for a user who can edit the post it is for.
-	 *
-	 * The route proxies the BeyondWords API with the site's API key, so a
-	 * site-wide capability such as edit_posts would let a contributor read
-	 * content for posts they cannot edit.
+	 * Allow the lookup for a post the user can edit: any content with publish rights, else only the post's own.
 	 *
 	 * @since 7.3.0
-	 *
-	 * @param \WP_REST_Request $request The REST request object.
-	 *
-	 * @return bool Whether the current user can edit the post.
 	 **/
 	public static function rest_api_permission( \WP_REST_Request $request ): bool {
 		$post_id = absint( $request['postId'] ?? 0 );
@@ -367,30 +359,9 @@ class InspectPanel {
 			return false;
 		}
 
-		return [] !== self::readable_fields( (string) ( $request['beyondwordsId'] ?? '' ), $post_id );
-	}
-
-	/**
-	 * The content fields the current user may read for this ID; empty when the lookup is refused.
-	 *
-	 * @since 7.3.0
-	 */
-	private static function readable_fields( string $beyondwords_id, int $post_id ): array {
-		// The post type's own capability, so pages and custom post types are covered.
-		$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
-		$is_editor = $post_type && current_user_can( $post_type->cap->edit_others_posts );
-
-		// Content UUIDs can't be guessed; source IDs and legacy numeric IDs can.
-		if ( $is_editor || wp_is_uuid( strtolower( $beyondwords_id ) ) ) {
-			return [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ];
-		}
-
-		// Status alone lets the post's own player poll, but can't link or play a guessed ID.
-		if ( $beyondwords_id === (string) \BeyondWords\Post\Meta::get_content_id( $post_id ) ) {
-			return [ 'status' ];
-		}
-
-		return [];
+		// Fetch looks up any ID; the player poll only ever asks for the post's own.
+		return \BeyondWords\Post\Sync::can_link_content( $post_id )
+			|| (string) ( $request['beyondwordsId'] ?? '' ) === (string) \BeyondWords\Post\Meta::get_content_id( $post_id );
 	}
 
 	/**
@@ -466,9 +437,11 @@ class InspectPanel {
 			);
 		}
 
-		$fields = self::readable_fields( (string) $beyondwords_id, absint( $request['postId'] ?? 0 ) );
+		// The full object holds the post's title and body text; the player poll reads only the status.
+		$fields = \BeyondWords\Post\Sync::can_link_content( absint( $request['postId'] ?? 0 ) )
+			? [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ]
+			: [ 'status' ];
 
-		// The full object holds the post's title and body text.
 		$data               = array_intersect_key( $data, array_flip( $fields ) );
 		$data['project_id'] = $project_id;
 

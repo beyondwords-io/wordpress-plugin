@@ -56,6 +56,15 @@ export function ContentId( { wrapper } ) {
 		[]
 	);
 
+	// How core itself decides between Publish and Submit for Review.
+	const canLink = useSelect(
+		() =>
+			!! select( 'core/editor' ).getCurrentPost()?._links?.[
+				'wp:action-publish'
+			],
+		[]
+	);
+
 	const [ contentId, setContentId ] = useState( savedContentId );
 	const [ isLoading, setIsLoading ] = useState( false );
 
@@ -153,25 +162,34 @@ export function ContentId( { wrapper } ) {
 						label={ __( 'Content ID', 'speechkit' ) }
 						value={ contentId }
 						onChange={ setContentId }
-						disabled={ isLoading }
+						disabled={ isLoading || ! canLink }
+						help={
+							! canLink &&
+							__(
+								'Only users who can publish this post can change the Content ID.',
+								'speechkit'
+							)
+						}
 						__nextHasNoMarginBottom
 						__next40pxDefaultSize
 					/>
 				</FlexItem>
-				<FlexItem>
-					<Button
-						variant="secondary"
-						onClick={ handleFetch }
-						disabled={ isLoading || ! contentId }
-						__next40pxDefaultSize
-					>
-						{ isLoading ? (
-							<Spinner style={ { margin: 0 } } />
-						) : (
-							__( 'Fetch', 'speechkit' )
-						) }
-					</Button>
-				</FlexItem>
+				{ canLink && (
+					<FlexItem>
+						<Button
+							variant="secondary"
+							onClick={ handleFetch }
+							disabled={ isLoading || ! contentId }
+							__next40pxDefaultSize
+						>
+							{ isLoading ? (
+								<Spinner style={ { margin: 0 } } />
+							) : (
+								__( 'Fetch', 'speechkit' )
+							) }
+						</Button>
+					</FlexItem>
+				) }
 			</Flex>
 		</Wrapper>
 	);

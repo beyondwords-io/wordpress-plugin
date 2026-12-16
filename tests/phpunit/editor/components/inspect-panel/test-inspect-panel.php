@@ -286,27 +286,27 @@ class InspectTest extends TestCase
     /**
      * @test
      */
-    public function rest_api_permission_limits_guessable_ids()
+    public function rest_api_permission_needs_publish_rights_for_content_the_post_does_not_hold()
     {
         update_option('beyondwords_project_id', '123');
 
-        $authorId = self::factory()->user->create(['role' => 'author']);
-        $editorId = self::factory()->user->create(['role' => 'editor']);
-        $postId   = self::factory()->post->create(['post_author' => $authorId]);
-
-        // A source ID is a post ID, so it can be guessed.
-        $request = $this->content_request(123, '42', $postId);
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $authorPost    = self::factory()->post->create(['post_author' => $authorId]);
+        $draft         = self::factory()->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
 
         wp_set_current_user($authorId);
-        $this->assertFalse(InspectPanel::rest_api_permission($request), 'An author cannot look up a source ID');
+        $this->assertTrue(
+            InspectPanel::rest_api_permission($this->content_request(123, '42', $authorPost)),
+            'Fetch: a user who can publish can look up any ID'
+        );
 
-        wp_set_current_user($editorId);
-        $this->assertTrue(InspectPanel::rest_api_permission($request), 'An editor can look up a source ID');
+        wp_set_current_user($contributorId);
+        $request = $this->content_request(123, self::CONTENT_UUID, $draft);
+        $this->assertFalse(InspectPanel::rest_api_permission($request), 'A contributor cannot look up other content');
 
-        // A legacy numeric content ID stored on the post must still poll.
-        update_post_meta($postId, 'beyondwords_content_id', '42');
-        wp_set_current_user($authorId);
-        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The post\'s own ID is allowed');
+        update_post_meta($draft, 'beyondwords_content_id', self::CONTENT_UUID);
+        $this->assertTrue(InspectPanel::rest_api_permission($request), 'The player poll: the post\'s own content');
 
         wp_set_current_user(0);
         delete_option('beyondwords_project_id');
@@ -332,11 +332,13 @@ class InspectTest extends TestCase
         ];
         add_filter('pre_http_request', $filter);
 
-        $authorId = self::factory()->user->create(['role' => 'author']);
-        $postId   = self::factory()->post->create(['post_author' => $authorId]);
-        wp_set_current_user($authorId);
+        $authorId      = self::factory()->user->create(['role' => 'author']);
+        $contributorId = self::factory()->user->create(['role' => 'contributor']);
+        $authorPost    = self::factory()->post->create(['post_author' => $authorId]);
+        $draft         = self::factory()->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
 
-        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $postId))->get_data();
+        wp_set_current_user($authorId);
+        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $authorPost))->get_data();
 
         $this->assertSame(
             [
@@ -350,9 +352,9 @@ class InspectTest extends TestCase
             $data
         );
 
-        // The post's own guessable ID gets its status and nothing to play it with.
-        update_post_meta($postId, 'beyondwords_content_id', '42');
-        $data = InspectPanel::rest_api_response($this->content_request(123, '42', $postId))->get_data();
+        // Without publish rights the route only serves the player poll.
+        wp_set_current_user($contributorId);
+        $data = InspectPanel::rest_api_response($this->content_request(123, self::CONTENT_UUID, $draft))->get_data();
 
         $this->assertSame(['status' => 'processed', 'project_id' => '123'], $data);
 

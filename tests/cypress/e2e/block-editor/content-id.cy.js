@@ -51,6 +51,50 @@ context( 'Block Editor: Content ID', () => {
 		} );
 	} );
 
+	it( 'locks the Content ID for a user who cannot publish the post', () => {
+		cy.createTestPost( {
+			title: 'Cypress Test: content id locked',
+			status: 'draft',
+			postType: 'post',
+		} ).then( ( postId ) => {
+			cy.visitPostEditorById( postId );
+			cy.openBeyondwordsDataPanel();
+
+			cy.getLabel( 'Content ID' )
+				.parent()
+				.find( 'input' )
+				.should( 'be.enabled' );
+
+			// Core lists the publish action only for users who can publish.
+			cy.window().then( ( win ) => {
+				const post = win.wp.data
+					.select( 'core/editor' )
+					.getCurrentPost();
+				const links = { ...post._links };
+				delete links[ 'wp:action-publish' ];
+
+				win.wp.data
+					.dispatch( 'core' )
+					.receiveEntityRecords( 'postType', 'post', {
+						...post,
+						_links: links,
+					} );
+			} );
+
+			cy.getLabel( 'Content ID' )
+				.parent()
+				.find( 'input' )
+				.should( 'be.disabled' );
+			cy.get( '.beyondwords-sidebar__data' )
+				.contains( 'button', 'Fetch' )
+				.should( 'not.exist' );
+			cy.get( '.beyondwords-sidebar__data' ).should(
+				'contain',
+				'Only users who can publish this post can change the Content ID.'
+			);
+		} );
+	} );
+
 	it( 'successfully fetches content and updates post meta', () => {
 		const testContentId = '9279c9e0-e0b5-4789-9040-f44478ed3e9e';
 

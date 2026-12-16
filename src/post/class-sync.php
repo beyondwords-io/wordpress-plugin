@@ -97,6 +97,22 @@ class Sync {
 	];
 
 	/**
+	 * Meta that picks the BeyondWords content a post overwrites and deletes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var string[]
+	 */
+	const LINK_META_KEYS = [
+		'beyondwords_content_id',
+		'beyondwords_project_id',
+		'beyondwords_podcast_id',
+		'speechkit_project_id',
+		'speechkit_podcast_id',
+		'_speechkit_link',
+	];
+
+	/**
 	 * REST-exposed post-meta keys that hold secrets or internal data.
 	 *
 	 * The hide_private_meta_from_rest() filter strips these from every
@@ -572,6 +588,8 @@ class Sync {
 		);
 
 		foreach ( $post_types as $post_type ) {
+			add_action( "rest_insert_{$post_type}", [ self::class, 'rest_drop_link_meta' ], 10, 2 );
+
 			foreach ( $keys as $key ) {
 				// Content IDs are interpolated into API URL paths, so REST writes need
 				// the same strict validation as the classic editor.
@@ -596,6 +614,31 @@ class Sync {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Whether the current user may link the post to existing content, which the post then overwrites and deletes.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function can_link_content( int $post_id ): bool {
+		return current_user_can( 'publish_post', $post_id );
+	}
+
+	/**
+	 * Ignore link meta in a REST save from a user who may not link content.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function rest_drop_link_meta( \WP_Post $post, \WP_REST_Request $request ): void {
+		$meta = $request['meta'];
+
+		if ( ! is_array( $meta ) || self::can_link_content( $post->ID ) ) {
+			return;
+		}
+
+		// Dropped, not refused: the block editor resends every meta key on each save.
+		$request['meta'] = array_diff_key( $meta, array_flip( self::LINK_META_KEYS ) );
 	}
 
 	/**
