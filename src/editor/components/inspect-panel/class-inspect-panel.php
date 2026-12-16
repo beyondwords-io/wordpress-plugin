@@ -341,7 +341,7 @@ class InspectPanel {
 	 *
 	 * The route proxies the BeyondWords API with the site's API key, so a
 	 * site-wide capability such as edit_posts would let a contributor read
-	 * content for posts they cannot edit. See doc/content-lookup-route.md.
+	 * content for posts they cannot edit.
 	 *
 	 * @since 7.2.1
 	 *
@@ -356,6 +356,7 @@ class InspectPanel {
 			return false;
 		}
 
+		// The API key is not tied to one project, so only proxy the site's or the post's own.
 		$project_id = absint( $request['projectId'] ?? 0 );
 		$allowed    = [
 			absint( get_option( 'beyondwords_project_id' ) ),
@@ -384,6 +385,7 @@ class InspectPanel {
 			return true;
 		}
 
+		// The post type's own capability, so pages and custom post types are covered.
 		$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
 
 		return $post_type && current_user_can( $post_type->cap->edit_others_posts );
@@ -462,6 +464,7 @@ class InspectPanel {
 			);
 		}
 
+		// Status alone can't link or play audio, so storing a guessed ID on a post gains nothing.
 		$post_id = absint( $request['postId'] ?? 0 );
 		$fields  = self::can_read_content_details( (string) $beyondwords_id, $post_id )
 			? [ 'id', 'status', 'preview_token', 'language', 'body_voice_id' ]
