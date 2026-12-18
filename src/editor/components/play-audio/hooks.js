@@ -228,7 +228,7 @@ export function useBeyondWordsPlayer( {
  * Pure selector (usable in `useSelect`/`withSelect`, unit-testable). Legacy
  * `podcast_id` keys are recognised so upgraded posts still preview.
  *
- * @param {import('@wordpress/data').select} select Redux-style select() from `@wordpress/data`.
+ * @param {(store: string) => Object} select Redux-style select() from `@wordpress/data`.
  *
  * @return {boolean} True when the player can load.
  */
