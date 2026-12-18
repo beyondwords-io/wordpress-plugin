@@ -53,8 +53,8 @@ function abortError() {
  *
  * Abort-aware so unmount/cleanup doesn't have to wait out the interval.
  *
- * @param {number}       ms     Delay in milliseconds.
- * @param {AbortSignal=} signal Optional abort signal.
+ * @param {number}      ms       Delay in milliseconds.
+ * @param {AbortSignal} [signal] Optional abort signal.
  *
  * @return {Promise<void>} Resolves after the delay.
  */
@@ -85,21 +85,20 @@ function sleep( ms, signal ) {
  * Chained `setTimeout` (not `setInterval`) so a slow request never overlaps the
  * next tick; one transient fetch failure counts as a non-terminal tick.
  *
- * @param {Object}       options             Options.
- * @param {Function}     options.fetchStatus `() => Promise<{ status: string }>`.
- *                                           Fetches the content object.
- * @param {Function=}    options.onTick      Called with the current status on
- *                                           each non-terminal poll.
- * @param {Function=}    options.isHidden    `() => boolean`. When it returns
- *                                           true the upstream call is skipped
- *                                           for that cycle (throttle background
- *                                           tabs — each poll is an uncached
- *                                           upstream API call).
- * @param {AbortSignal=} options.signal      Abort signal to stop polling.
- * @param {number=}      options.intervalMs  Delay between polls.
- * @param {number=}      options.timeoutMs   Overall time budget.
+ * @param {Object}                             options              Options.
+ * @param {() => Promise<{status: string}>}    options.fetchStatus  Fetches the content object.
+ * @param {(status: string|undefined) => void} [options.onTick]     Called with the current status on
+ *                                                                  each non-terminal poll.
+ * @param {() => boolean}                      [options.isHidden]   When it returns
+ *                                                                  true the upstream call is skipped
+ *                                                                  for that cycle (throttle background
+ *                                                                  tabs — each poll is an uncached
+ *                                                                  upstream API call).
+ * @param {AbortSignal}                        [options.signal]     Abort signal to stop polling.
+ * @param {number}                             [options.intervalMs] Delay between polls.
+ * @param {number}                             [options.timeoutMs]  Overall time budget.
  *
- * @return {Promise<{status: (string|undefined), timedOut: boolean}>} Last-seen
+ * @return {Promise<{status: string|undefined, timedOut: boolean}>} Last-seen
  *         status; `timedOut` is true when the budget elapsed while non-terminal.
  */
 export async function pollContentStatus( {

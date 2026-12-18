@@ -49,7 +49,8 @@ returns immediately: [src/post/class-sync.php](../src/post/class-sync.php).
   is traffic-triggered and unreliable, so we keep the synchronous call. VIP runs
   WP-Cron from a real system cron, so the deferred job fires promptly.
 - Overridable via the `beyondwords_async_generate_audio` filter.
-- The cron job re-runs `generate_audio_for_post()`, which re-checks eligibility
+- The cron job runs `generate_deferred_audio_for_post()`, which re-checks
+  eligibility (resolving an unset flag via Preselect, as the queuing save did)
   and passes the API response to `process_response()` → writes
   `beyondwords_project_id`, `beyondwords_content_id` and
   `beyondwords_preview_token` exactly as the synchronous path does. Language and
@@ -78,6 +79,24 @@ status) until the ID lands, inheriting the time budget, hidden-tab handling and
 supersede token. Gating on the scheduled job matters: a post with nothing queued
 has no audio coming, so a spinner there would never resolve.
 
+### Saves from a stale editor
+
+An editor loaded before the job (or another tab) wrote the content ID still
+holds the old, usually empty, value. Saving it back would unlink audio that
+still exists in BeyondWords, so neither editor sends server-written meta the
+author hasn't changed:
+
+- Classic: `ContentId::save()` writes the Content ID field only when it differs
+  from the value the form loaded with (`beyondwords_content_id_original`).
+  `awaitContentId()` also fills the field in once the ID lands.
+- Block: the editor sends the whole meta object on any meta edit, so an
+  `editor.preSavePost` filter
+  ([omit-unedited-meta/index.js](../src/editor/components/omit-unedited-meta/index.js))
+  drops the server-written keys (`SERVER_WRITTEN_META_KEYS`) the author
+  hasn't changed, then resets those edits to the saved values so the next save
+  doesn't resend them. Those hooks only fire from WordPress 6.7, which is why
+  that is the minimum supported version.
+
 ### Background delete (VIP only)
 
 The trash and permanent-delete handlers use the same mechanism.
@@ -93,7 +112,9 @@ deletes inline.
 - Both handlers first call `unschedule_audio_generation()` to drop any pending
   generate event for the post.
 - The save-time "delete content" branch in `Sync::on_add_or_update_post()`
-  (`beyondwords_delete_content` meta) still deletes synchronously.
+  (`beyondwords_delete_content` meta) still deletes synchronously, and also
+  drops a pending generate event: the job would read the wiped flag as unset
+  and let Preselect recreate the audio.
 
 ### Bulk generation
 

@@ -16,14 +16,14 @@
 	 * Mirror of src/editor/lib/poll-content-status.js, inlined because this
 	 * classic-editor script is enqueued raw (not built) and cannot `import`.
 	 *
-	 * @param {Object}   options               Options.
-	 * @param {Function} options.fetchStatus   () => Promise<{ status }>.
-	 * @param {Function} [options.onTick]      Called per non-terminal poll.
-	 * @param {Function} [options.isHidden]    () => boolean; skip the call when true.
-	 * @param {Function} [options.isCancelled] () => boolean; stop polling when true.
-	 * @param {number}   [options.intervalMs]  Delay between polls.
-	 * @param {number}   [options.timeoutMs]   Overall time budget.
-	 * @return {Promise<{status: (string|undefined), timedOut: boolean}>} Result;
+	 * @param {Object}                             options               Options.
+	 * @param {() => Promise<{status: string}>}    options.fetchStatus   Fetches the content object.
+	 * @param {(status: string|undefined) => void} [options.onTick]      Called per non-terminal poll.
+	 * @param {() => boolean}                      [options.isHidden]    Skip the call when true.
+	 * @param {() => boolean}                      [options.isCancelled] Stop polling when true.
+	 * @param {number}                             [options.intervalMs]  Delay between polls.
+	 * @param {number}                             [options.timeoutMs]   Overall time budget.
+	 * @return {Promise<{status: string|undefined, timedOut: boolean}>} Result;
 	 *         a superseded (cancelled) poll stops without resolving.
 	 */
 	function pollContentStatus( options ) {
@@ -398,9 +398,36 @@
 			}
 			container.removeAttribute( 'data-await-content' );
 
+			setContentIdField( meta.beyondwords_content_id );
+
 			// Poll for `processed`, else the player 404s and the CDN caches it.
 			initMetaboxPlayer( container );
 		} );
+	}
+
+	/**
+	 * Show a content ID saved since page load, and mark it as the saved value.
+	 *
+	 * @param {string}  contentId The saved content ID.
+	 * @param {boolean} force     Replace a typed value too, e.g. one Fetch just resolved.
+	 */
+	function setContentIdField( contentId, force = false ) {
+		const input = document.getElementById( 'beyondwords_content_id' );
+		const original = document.getElementById(
+			'beyondwords_content_id_original'
+		);
+
+		// Keep an ID the author typed while the job was running.
+		if (
+			input &&
+			original &&
+			( force || input.value === original.value )
+		) {
+			input.value = contentId;
+		}
+		if ( original ) {
+			original.value = contentId;
+		}
 	}
 
 	/**
@@ -510,11 +537,8 @@
 	 * @param {Object} meta The meta values that were saved.
 	 */
 	function updateMetaboxUI( meta ) {
-		const contentIdInput = document.getElementById(
-			'beyondwords_content_id'
-		);
-		if ( contentIdInput && meta.beyondwords_content_id !== undefined ) {
-			contentIdInput.value = meta.beyondwords_content_id;
+		if ( meta.beyondwords_content_id !== undefined ) {
+			setContentIdField( meta.beyondwords_content_id, true );
 		}
 
 		const generateAudioCheckbox = document.getElementById(
@@ -587,10 +611,10 @@
 	/**
 	 * Set the loading state of the fetch button and input.
 	 *
-	 * @param {HTMLElement}  button  The fetch button.
-	 * @param {HTMLElement}  input   The content ID input.
-	 * @param {boolean}      loading Whether we are loading.
-	 * @param {HTMLElement=} spinner The spinner element (removed when not loading).
+	 * @param {HTMLElement} button    The fetch button.
+	 * @param {HTMLElement} input     The content ID input.
+	 * @param {boolean}     loading   Whether we are loading.
+	 * @param {HTMLElement} [spinner] The spinner element (removed when not loading).
 	 * @return {HTMLElement|null} The spinner element when loading starts, null otherwise.
 	 */
 	function setLoading( button, input, loading, spinner ) {
@@ -715,9 +739,15 @@
 				};
 
 				savePostMeta( restBase, postId, errorMeta )
-					.catch( function () {
-						// Ignore save failure — still show the notice.
-					} )
+					.then(
+						function () {
+							// Else clearing the field on Update looks unchanged and keeps the bad ID.
+							setContentIdField( contentId );
+						},
+						function () {
+							// Ignore save failure — still show the notice.
+						}
+					)
 					.then( function () {
 						showNotice(
 							wp.i18n.__(

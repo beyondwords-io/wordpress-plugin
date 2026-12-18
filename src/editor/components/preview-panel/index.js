@@ -17,7 +17,7 @@ import PlayAudio from '../play-audio';
  * Matches PlayAudioCheck so the panel hides when PlayAudio would render nothing;
  * legacy `podcast_id` keys are recognised for upgraded posts.
  *
- * @param {Function} select Redux-style select() from `@wordpress/data`.
+ * @param {(store: string) => Object} select Redux-style select() from `@wordpress/data`.
  *
  * @return {boolean} True when a content/podcast id is set on the post.
  */
@@ -33,7 +33,7 @@ function hasGeneratedContent( select ) {
 /**
  * Whether the post has a BeyondWords error message to surface.
  *
- * @param {Function} select Redux-style select() from `@wordpress/data`.
+ * @param {(store: string) => Object} select Redux-style select() from `@wordpress/data`.
  *
  * @return {boolean} True when an error message is set on the post.
  */

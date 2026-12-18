@@ -126,7 +126,7 @@ class Sync {
 
 		// Cron handlers are registered unconditionally so queued events still run
 		// after a config change.
-		add_action( self::GENERATE_AUDIO_CRON_HOOK, [ self::class, 'generate_audio_for_post' ] );
+		add_action( self::GENERATE_AUDIO_CRON_HOOK, [ self::class, 'generate_deferred_audio_for_post' ] );
 		add_action( self::DELETE_AUDIO_CRON_HOOK, [ self::class, 'delete_audio_by_ids' ], 10, 2 );
 
 		add_filter( 'is_protected_meta', [ self::class, 'is_protected_meta' ], 10, 2 );
@@ -160,7 +160,7 @@ class Sync {
 	 * is unset the Preselect setting decides, but only for editor/REST saves so
 	 * a programmatic/bulk import never unexpectedly generates audio.
 	 */
-	public static function should_generate_audio_for_post( int $post_id ): bool {
+	public static function should_generate_audio_for_post( int $post_id, bool $deferred = false ): bool {
 		if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
 			return false;
 		}
@@ -186,8 +186,8 @@ class Sync {
 			return false;
 		}
 
-		// Unset: honour Preselect, but only on an editor/REST save.
-		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+		// Unset: honour Preselect, but only on an editor/REST save or the job it queued.
+		if ( $deferred || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return \BeyondWords\Settings\Preselect::should_preselect_for_post( $post_id );
 		}
 
@@ -232,6 +232,17 @@ class Sync {
 	}
 
 	/**
+	 * Run a generation job queued by an editor save.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<mixed>|false|null Response from the API, or false when audio wasn't generated.
+	 */
+	public static function generate_deferred_audio_for_post( int $post_id ): array|false|null {
+		return self::generate_audio_result( $post_id, true )['response'];
+	}
+
+	/**
 	 * Generate audio for a post, reporting whether it ran, was skipped, or failed.
 	 *
 	 * A falsy response on its own can't tell a post that had nothing to do from
@@ -241,8 +252,8 @@ class Sync {
 	 *
 	 * @return array{outcome:string, response:array<mixed>|false|null}
 	 */
-	private static function generate_audio_result( int $post_id ): array {
-		if ( ! self::should_generate_audio_for_post( $post_id ) ) {
+	private static function generate_audio_result( int $post_id, bool $deferred = false ): array {
+		if ( ! self::should_generate_audio_for_post( $post_id, $deferred ) ) {
 			return self::skipped_result();
 		}
 
@@ -810,6 +821,7 @@ class Sync {
 		}
 
 		if ( '1' === get_post_meta( $post_id, 'beyondwords_delete_content', true ) ) {
+			self::unschedule_audio_generation( $post_id );
 			self::delete_audio_for_post( $post_id );
 			\BeyondWords\Post\Meta::remove_all_beyondwords_metadata( $post_id );
 			return false;

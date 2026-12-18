@@ -213,6 +213,7 @@ class InspectPanel {
 					endforeach;
 
 					wp_nonce_field( 'beyondwords_delete_content', 'beyondwords_delete_content_nonce' );
+					// Else Firefox on WP 6.7 can re-enable it on reload, deleting audio on the next save.
 					?>
 					<input
 						type="hidden"
@@ -220,6 +221,7 @@ class InspectPanel {
 						name="beyondwords_delete_content"
 						value="1"
 						disabled
+						autocomplete="off"
 					/>
 				</tbody>
 			</table>

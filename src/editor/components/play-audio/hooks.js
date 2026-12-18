@@ -79,7 +79,7 @@ export function useBeyondWordsNamespace() {
  * @param {string}      options.contentId    BeyondWords content ID, if any.
  * @param {string}      options.previewToken Preview token, if any.
  *
- * @return {{player: (Object|null), status: (string|undefined), isPolling: boolean, timedOut: boolean}}
+ * @return {{player: Object|null, status: string|undefined, isPolling: boolean, timedOut: boolean}}
  *         The player instance and the current polling state.
  */
 export function useBeyondWordsPlayer( {
@@ -228,7 +228,7 @@ export function useBeyondWordsPlayer( {
  * Pure selector (usable in `useSelect`/`withSelect`, unit-testable). Legacy
  * `podcast_id` keys are recognised so upgraded posts still preview.
  *
- * @param {Function} select Redux-style select() from `@wordpress/data`.
+ * @param {(store: string) => Object} select Redux-style select() from `@wordpress/data`.
  *
  * @return {boolean} True when the player can load.
  */

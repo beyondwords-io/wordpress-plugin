@@ -36,9 +36,9 @@ const isValidLanguage = ( language ) =>
 /**
  * The distinct language names across the /languages rows, in API order.
  *
- * @param {Array<Object>} languages The language rows.
+ * @param {Object[]} languages The language rows.
  *
- * @return {Array<string>} The decoded language names.
+ * @return {string[]} The decoded language names.
  */
 export function getLanguageNames( languages ) {
 	const names = [];
@@ -59,8 +59,8 @@ export function getLanguageNames( languages ) {
 /**
  * The accents for a language name, as options carrying the language CODE.
  *
- * @param {Array<Object>} languages The language rows.
- * @param {string}        name      The decoded language name.
+ * @param {Object[]} languages The language rows.
+ * @param {string}   name      The decoded language name.
  *
  * @return {Array<{label: string, value: string}>} The Accent dropdown options.
  */
@@ -84,8 +84,8 @@ export function getAccentsForName( languages, name ) {
 /**
  * Find a language row by its code.
  *
- * @param {Array<Object>} languages The language rows.
- * @param {string}        code      The language code.
+ * @param {Object[]} languages The language rows.
+ * @param {string}   code      The language code.
  *
  * @return {Object|null} The matching row, or null.
  */
@@ -149,12 +149,12 @@ export function voiceIsNative( voice, code ) {
  *
  * `keepId` is always kept, so changing the filter never drops the saved voice.
  *
- * @param {Array<Object>} voices       All fetched voices for the language.
- * @param {string}        code         The selected language code.
- * @param {string}        nativeFilter NATIVE_ONLY or NATIVE_ALL.
- * @param {string}        keepId       The voice id to always keep, or ''.
+ * @param {Object[]} voices       All fetched voices for the language.
+ * @param {string}   code         The selected language code.
+ * @param {string}   nativeFilter NATIVE_ONLY or NATIVE_ALL.
+ * @param {string}   keepId       The voice id to always keep, or ''.
  *
- * @return {Array<Object>} The filtered voices.
+ * @return {Object[]} The filtered voices.
  */
 export function filterVoicesByNative( voices, code, nativeFilter, keepId ) {
 	const list = voices ?? [];
@@ -238,7 +238,7 @@ export function voiceModelKey( voice ) {
  *
  * ElevenLabs models first (the default leading), then a single Standard bucket.
  *
- * @param {Array<Object>} voices All voices for the current language.
+ * @param {Object[]} voices All voices for the current language.
  *
  * @return {Array<{key: string, label: string}>} The Model dropdown options.
  */

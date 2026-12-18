@@ -15,7 +15,7 @@ const META_KEY = 'beyondwords_generate_audio';
 /**
  * Parse a stored Generate audio flag.
  *
- * @param {*} value The meta value.
+ * @param {unknown} value The meta value.
  *
  * @return {boolean|null} true/false when set, null when unset.
  */
@@ -34,7 +34,7 @@ const parseFlag = ( value ) => {
  *
  * Tolerant of the pre-7.0.0 shapes (`'1'` and a bare taxonomy array).
  *
- * @param {*} config The preselect entry for a post type.
+ * @param {unknown} config The preselect entry for a post type.
  *
  * @return {string} One of 'off', 'all', 'terms'.
  */
@@ -59,7 +59,7 @@ const resolveMode = ( config ) => {
 /**
  * Resolve the selected term map for a post type's config.
  *
- * @param {*} config The preselect entry for a post type.
+ * @param {unknown} config The preselect entry for a post type.
  *
  * @return {Object} Map of taxonomy slug to term IDs.
  */
