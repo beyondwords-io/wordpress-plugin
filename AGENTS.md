@@ -175,6 +175,11 @@ All JS code must follow the [Block Editor Handbook](https://developer.wordpress.
 Other rules:
 
 - **ESLint config:** `@wordpress/eslint-plugin` (already in `package.json`). Configured for WordPress JS Coding Standards.
+- **JSDoc types:** write them the way Gutenberg core does. [eslint.config.mjs](eslint.config.mjs) enforces these as errors:
+  - No `Function` or `*`: give the signature (`() => boolean`, `(store: string) => Object`) or `unknown`. Use `React.ComponentType` and `React.ChangeEvent<…>`, not `import('react')`.
+  - Plain arrays as `Object[]` / `string[]`; keep `Array<{…}>` for arrays of objects.
+  - Unions bare (`string|undefined`), not bracketed, except where needed, as in `(string|number)[]`.
+  - Optional params as `{number} [options.x]`, not `{number=} options.x`.
 - **Build tooling:** `@wordpress/scripts` (`wp-scripts`). Use `npm run build` / `npm start`.
 - **Formatting:** `wp-scripts format` — Prettier with the WordPress config. The repo pins `prettier` to the `wp-prettier` alias (`"prettier": "npm:wp-prettier@3.9.6"` in `package.json`); without this the `@wordpress/prettier-config` setting `parenSpacing: true` is silently no-op'd and the WP-style spacing (`__( 'foo' )`) fails lint. The active config is declared in `package.json` (`"prettier": "@wordpress/prettier-config"`) so any IDE with a Prettier plugin picks it up automatically — no editor-specific settings file needed. If your IDE doesn't honour the project's prettier, install/enable a Prettier plugin and point its "use prettier from node_modules" option at this repo.
 - **i18n:** `@wordpress/i18n` (`__`, `_x`, `sprintf`) with the `'speechkit'` text domain.
