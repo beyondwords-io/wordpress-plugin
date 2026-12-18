@@ -101,7 +101,7 @@
 	/**
 	 * The distinct model buckets across a language's voices, for the Model dropdown.
 	 *
-	 * @param {Array<Object>} voices All voices for the current language.
+	 * @param {Object[]} voices All voices for the current language.
 	 *
 	 * @return {Array<{key: string, label: string}>} The Model dropdown options.
 	 */
@@ -154,7 +154,7 @@
 	 *
 	 * @param {string} name The language name, or ''.
 	 *
-	 * @return {Array<Object>} The matching slim language rows.
+	 * @return {Object[]} The matching slim language rows.
 	 */
 	const accentsForName = ( name ) =>
 		name ? LANGUAGES.filter( ( language ) => language.name === name ) : [];
@@ -560,7 +560,7 @@
 		 *
 		 * @param {string} keepId The voice id to always keep, or ''.
 		 *
-		 * @return {Array<Object>} The native-scoped voices.
+		 * @return {Object[]} The native-scoped voices.
 		 */
 		scopedVoices( keepId ) {
 			const nativeSelect = byId( 'beyondwords_native' );
@@ -647,10 +647,10 @@
 		 *
 		 * Hidden while gated with no model chosen; a single bucket lists every voice.
 		 *
-		 * @param {string}        modelKey    The selected model bucket key, or ''.
-		 * @param {string}        preselectId The voice id to select if in the bucket.
-		 * @param {boolean}       showModel   Whether the Model dropdown is shown.
-		 * @param {Array<Object>} voices      The native-scoped voices to list.
+		 * @param {string}   modelKey    The selected model bucket key, or ''.
+		 * @param {string}   preselectId The voice id to select if in the bucket.
+		 * @param {boolean}  showModel   Whether the Model dropdown is shown.
+		 * @param {Object[]} voices      The native-scoped voices to list.
 		 */
 		renderVoices( modelKey, preselectId, showModel, voices ) {
 			const voiceWrapper = byId(

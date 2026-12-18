@@ -79,7 +79,7 @@ export function useBeyondWordsNamespace() {
  * @param {string}      options.contentId    BeyondWords content ID, if any.
  * @param {string}      options.previewToken Preview token, if any.
  *
- * @return {{player: (Object|null), status: (string|undefined), isPolling: boolean, timedOut: boolean}}
+ * @return {{player: Object|null, status: string|undefined, isPolling: boolean, timedOut: boolean}}
  *         The player instance and the current polling state.
  */
 export function useBeyondWordsPlayer( {

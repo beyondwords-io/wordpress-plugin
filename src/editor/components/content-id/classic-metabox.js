@@ -16,14 +16,14 @@
 	 * Mirror of src/editor/lib/poll-content-status.js, inlined because this
 	 * classic-editor script is enqueued raw (not built) and cannot `import`.
 	 *
-	 * @param {Object}                               options               Options.
-	 * @param {() => Promise<{status: string}>}      options.fetchStatus   Fetches the content object.
-	 * @param {(status: (string|undefined)) => void} [options.onTick]      Called per non-terminal poll.
-	 * @param {() => boolean}                        [options.isHidden]    Skip the call when true.
-	 * @param {() => boolean}                        [options.isCancelled] Stop polling when true.
-	 * @param {number}                               [options.intervalMs]  Delay between polls.
-	 * @param {number}                               [options.timeoutMs]   Overall time budget.
-	 * @return {Promise<{status: (string|undefined), timedOut: boolean}>} Result;
+	 * @param {Object}                             options               Options.
+	 * @param {() => Promise<{status: string}>}    options.fetchStatus   Fetches the content object.
+	 * @param {(status: string|undefined) => void} [options.onTick]      Called per non-terminal poll.
+	 * @param {() => boolean}                      [options.isHidden]    Skip the call when true.
+	 * @param {() => boolean}                      [options.isCancelled] Stop polling when true.
+	 * @param {number}                             [options.intervalMs]  Delay between polls.
+	 * @param {number}                             [options.timeoutMs]   Overall time budget.
+	 * @return {Promise<{status: string|undefined, timedOut: boolean}>} Result;
 	 *         a superseded (cancelled) poll stops without resolving.
 	 */
 	function pollContentStatus( options ) {
@@ -611,10 +611,10 @@
 	/**
 	 * Set the loading state of the fetch button and input.
 	 *
-	 * @param {HTMLElement}  button  The fetch button.
-	 * @param {HTMLElement}  input   The content ID input.
-	 * @param {boolean}      loading Whether we are loading.
-	 * @param {HTMLElement=} spinner The spinner element (removed when not loading).
+	 * @param {HTMLElement} button    The fetch button.
+	 * @param {HTMLElement} input     The content ID input.
+	 * @param {boolean}     loading   Whether we are loading.
+	 * @param {HTMLElement} [spinner] The spinner element (removed when not loading).
 	 * @return {HTMLElement|null} The spinner element when loading starts, null otherwise.
 	 */
 	function setLoading( button, input, loading, spinner ) {
