@@ -217,6 +217,34 @@ context( 'Classic Editor: Content ID across resaves', () => {
 						expectContentId( postId, OTHER_ID );
 					} );
 				} );
+
+				it( `${ postType.name }: an ID that failed to Fetch can be cleared on Update`, () => {
+					cy.createTestPost( {
+						title: `Cypress Test: sync fetch error ${ postType.slug }`,
+						postType: postType.slug,
+					} ).then( ( postId ) => {
+						cy.intercept(
+							'GET',
+							'**/beyondwords/v1/projects/*/content/not-an-id*',
+							{ statusCode: 404, body: {} }
+						);
+
+						editPost( postId );
+
+						cy.get( '#beyondwords_content_id' )
+							.clear()
+							.type( 'not-an-id' );
+						cy.get( '#beyondwords__content-id--fetch' ).click();
+						cy.get(
+							'.beyondwords-content-id-notice.beyondwords-error'
+						).should( 'exist' );
+						expectContentId( postId, 'not-an-id' );
+
+						cy.get( '#beyondwords_content_id' ).clear();
+						save( false );
+						expectContentId( postId, '' );
+					} );
+				} );
 			} );
 	} );
 

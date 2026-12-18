@@ -29,12 +29,12 @@ import Stack from '../stack';
  * Shared by the post sidebar and the block inspector; the caller owns where the
  * pair is stored and when it is fetched.
  *
- * @param {Object}   props
- * @param {boolean}  props.enabled      Whether to fetch and show the fields.
- * @param {string}   props.languageCode The selected language code.
- * @param {string}   props.voiceId      The selected voice id.
- * @param {Object}   [props.seed]       A { languageCode, voiceId } pair to start from.
- * @param {Function} props.onChange     Passed the next { languageCode, voiceId } pair.
+ * @param {Object}                                                  props
+ * @param {boolean}                                                 props.enabled      Whether to fetch and show the fields.
+ * @param {string}                                                  props.languageCode The selected language code.
+ * @param {string}                                                  props.voiceId      The selected voice id.
+ * @param {Object}                                                  [props.seed]       A { languageCode, voiceId } pair to start from.
+ * @param {(pair: {languageCode: string, voiceId: string}) => void} props.onChange     Passed the next pair.
  *
  * @return {Element|null} The pickers.
  */

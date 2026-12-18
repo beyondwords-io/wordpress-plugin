@@ -24,9 +24,9 @@ import { BeyondwordsTitle } from '../icon';
  * @since 6.0.1 Skip internal/UI blocks to prevent breaking the block inserter.
  * @since 7.1.0 Add the per-block Language and Voice pickers.
  *
- * @param {Function} BlockEdit Block edit component.
+ * @param {import('react').ComponentType} BlockEdit Block edit component.
  *
- * @return {Function} BlockEdit Modified block edit component.
+ * @return {import('react').ComponentType} BlockEdit Modified block edit component.
  */
 const withBeyondwordsBlockControls = createHigherOrderComponent(
 	( BlockEdit ) => {

@@ -7,12 +7,12 @@ import { useInstanceId } from '@wordpress/compose';
 /**
  * BeyondWords toggle control: switch on the left, clickable label to its right.
  *
- * @param {Object}   props
- * @param {string}   [props.className] Extra class for the Flex wrapper.
- * @param {string}   props.label       Visible, clickable label.
- * @param {boolean}  props.checked     Whether the toggle is on.
- * @param {Function} props.onChange    Change handler.
- * @param {boolean}  [props.disabled]  Whether the toggle is disabled.
+ * @param {Object}                                                         props
+ * @param {string}                                                         [props.className] Extra class for the Flex wrapper.
+ * @param {string}                                                         props.label       Visible, clickable label.
+ * @param {boolean}                                                        props.checked     Whether the toggle is on.
+ * @param {(event: import('react').ChangeEvent<HTMLInputElement>) => void} props.onChange    Change handler.
+ * @param {boolean}                                                        [props.disabled]  Whether the toggle is disabled.
  *
  * @return {Element} The toggle.
  */
